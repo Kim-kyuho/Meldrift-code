@@ -238,6 +238,7 @@ type CodeModel = {
 - JSX의 소문자 태그 이름(`<label>`, `<div>`)은 HTML 태그라 같은 이름의 상태·상수로 잇지 않는다.
 - 파일 안 관계는 구문 트리만으로 계산한다. 언어 서버를 기다리지 않고, 분해와 함께 몇 ms 안에 끝난다.
 - 카드 안에서 선언된 지역 이름(매개변수·지역 변수)과 같은 이름은 제외해 가림(shadowing)으로 잘못 잇지 않게 한다. `obj.method()`처럼 받는 쪽을 알 수 없는 호출은 잇지 않는다.
+- 이름을 찾을 때는 소스에 실제로 선언된 이름과 별칭만 쓴다. 객체 분해 카드의 이름(훅 이름, 최상위는 `value`)은 선언된 이름이 아니므로 찾지 않는다. 그래서 `const { a, b } = useX()`의 `useX()`는 자기 카드가 아니라 `useX` import 카드로 이어진다.
 - 파일 밖 관계는 import 색인으로 계산한다([5장](#5-외부연결-카드와-이동)).
 - Call Hierarchy(`vscode.prepareCallHierarchy` → `vscode.provideOutgoingCalls`)는 쓰지 않는다. Java·C#·Python도 tree-sitter 구문 트리로 파일 안 관계를 계산한다([9.2](#92-tree-sitter-공통-기반)).
 

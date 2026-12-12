@@ -72,6 +72,25 @@ export function readValue() {
         expect(relations).toEqual(["readValue -read-> value"]);
     });
 
+    it("connects destructured hook results to the imported hook", () => {
+        const source = `import { useBoardLoad } from "./useBoardLoad";
+import { handlers } from "./handlers";
+
+const { GET, POST } = handlers;
+
+export function BoardClient() {
+    const { initialSnapshot, ownsBoard } = useBoardLoad();
+    return <div>{ownsBoard ? initialSnapshot : null}</div>;
+}
+`;
+        const relations = relationsOf(source);
+
+        expect(relations).toEqual(expect.arrayContaining([
+            "BoardClient.useBoardLoad -import-> import:./useBoardLoad",
+            "value -import-> import:./handlers",
+        ]));
+    });
+
     it("connects class members through this", () => {
         const source = `export class Store {
     count = 0;

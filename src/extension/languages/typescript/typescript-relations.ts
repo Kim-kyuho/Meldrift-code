@@ -20,7 +20,11 @@ function addName(scope: NameScope, name: string, object: CodeObject) {
     }
 }
 
-function buildScopes(objects: CodeObject[]): RelationScopes {
+function isDeclaredName(object: CodeObject, text: string): boolean {
+    return text.slice(object.nameRange.start, object.nameRange.end) === object.name;
+}
+
+function buildScopes(objects: CodeObject[], text: string): RelationScopes {
     const scopes: RelationScopes = {
         topLevel: new Map(),
         frames: new Map(),
@@ -41,7 +45,9 @@ function buildScopes(objects: CodeObject[]): RelationScopes {
         }
 
         if (object.frameKey === null) {
-            addName(scopes.topLevel, object.name, object);
+            if (isDeclaredName(object, text)) {
+                addName(scopes.topLevel, object.name, object);
+            }
             for (const alias of object.aliases) {
                 addName(scopes.topLevel, alias, object);
             }
@@ -56,7 +62,9 @@ function buildScopes(objects: CodeObject[]): RelationScopes {
         }
 
         const frameScope = scopes.frames.get(object.frameKey) ?? new Map();
-        addName(frameScope, object.name, object);
+        if (isDeclaredName(object, text)) {
+            addName(frameScope, object.name, object);
+        }
         for (const alias of object.aliases) {
             addName(frameScope, alias, object);
         }
@@ -250,7 +258,7 @@ function collectLocalNames(
 
 export function resolveTypeScriptRelations(text: string, fileName: string, objects: CodeObject[]): CodeRelation[] {
     const sourceFile = parseTypeScript(text, fileName);
-    const scopes = buildScopes(objects);
+    const scopes = buildScopes(objects, text);
     const owners = objects
         .filter((object) => sourceKinds.has(object.kind))
         .sort((left, right) => left.range.start - right.range.start);

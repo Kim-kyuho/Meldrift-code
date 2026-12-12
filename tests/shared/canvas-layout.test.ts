@@ -1,0 +1,150 @@
+import { describe, expect, it } from "vitest";
+import { extractTypeScriptExports } from "../../src/extension/languages/typescript/typescript-exports";
+import { extractTypeScriptObjects } from "../../src/extension/languages/typescript/typescript-objects";
+import {
+    cardRectOf,
+    cardWidthOf,
+    carryOverPositions,
+    frameRectsOf,
+    layoutCardsOf,
+    placeMissingCards,
+    regionRectsOf,
+    type CardPosition,
+    type CardRect,
+} from "../../src/shared/canvas-layout";
+import type { CodeModel, ImporterLink } from "../../src/shared/code-objects";
+
+const fileName = "board.tsx";
+
+const modelOf = (text: string): CodeModel => {
+    const objects = extractTypeScriptObjects(text, fileName);
+    return {
+        objects,
+        exports: extractTypeScriptExports(text, fileName, objects),
+        relations: [],
+    };
+};
+
+const importer: ImporterLink = {
+    key: "importer:src/App.tsx",
+    uri: "file:///src/App.tsx",
+    label: "App.tsx",
+    names: ["BoardView"],
+    targets: ["export:BoardView"],
+};
+
+const overlaps = (left: CardRect, right: CardRect) => {
+    return left.x < right.x + right.width &&
+        right.x < left.x + left.width &&
+        left.y < right.y + right.height &&
+        right.y < left.y + left.height;
+};
+
+const source = `import { useState } from "react";
+
+const limit = 3;
+
+export function BoardView() {
+    const [count, setCount] = useState(0);
+
+    const handleSave = () => {
+        setCount(count + limit);
+    };
+
+    return null;
+}
+
+function helper() {
+    return limit;
+}
+`;
+
+describe("cardWidthOf", () => {
+    const card = { kind: "function" as const, badge: "method", label: "handleToggleSelectionMode", rows: [], exported: false };
+
+    it("fits the whole label without a width cap", () => {
+        const longLabel = `${card.label}AndKeepEveryNameVisibleOnTheCanvas`;
+        expect(cardWidthOf({ ...card, label: longLabel })).toBeGreaterThan(360);
+        expect(cardWidthOf({ ...card, label: longLabel })).toBeGreaterThan(cardWidthOf(card));
+    });
+
+    it("gives wide characters more room", () => {
+        expect(cardWidthOf({ ...card, label: "mmmmmmmmmm" })).toBeGreaterThan(cardWidthOf({ ...card, label: "iiiiiiiiii" }));
+        expect(cardWidthOf({ ...card, label: "선택한카드목록" })).toBeGreaterThan(cardWidthOf({ ...card, label: "selectc" }));
+    });
+});
+
+describe("placeMissingCards", () => {
+    it("places every card without overlap on the first layout", () => {
+        const cards = layoutCardsOf(modelOf(source), []);
+        const positions = placeMissingCards(cards, {});
+        const rects = cards.map((card) => cardRectOf(card, positions[card.key]));
+
+        expect(Object.keys(positions).sort()).toEqual(cards.map((card) => card.key).sort());
+        for (let index = 0; index < rects.length; index += 1) {
+            for (let other = index + 1; other < rects.length; other += 1) {
+                expect(overlaps(rects[index], rects[other])).toBe(false);
+            }
+        }
+    });
+
+    it("puts import, internal and export cards in separate regions from left to right", () => {
+        const cards = layoutCardsOf(modelOf(source), [importer]);
+        const positions = placeMissingCards(cards, {});
+        const regions = regionRectsOf(cards, positions, frameRectsOf(cards, positions));
+        const importRegion = regions.get("import")!;
+        const internalRegion = regions.get("internal")!;
+        const exportRegion = regions.get("export")!;
+
+        expect(importRegion.x + importRegion.width).toBeLessThan(internalRegion.x);
+        expect(internalRegion.x + internalRegion.width).toBeLessThan(exportRegion.x);
+        expect(positions["export:BoardView"].x).toBeLessThan(positions[importer.key].x);
+        expect(Math.min(importRegion.y, internalRegion.y, exportRegion.y)).toBeGreaterThanOrEqual(0);
+    });
+
+    it("keeps placed cards and adds only the new card", () => {
+        const before = layoutCardsOf(modelOf(source), []);
+        const positions = placeMissingCards(before, {});
+        const nextSource = source.replace("function helper()", "function format() {\n    return 1;\n}\n\nfunction helper()");
+        const after = layoutCardsOf(modelOf(nextSource), []);
+
+        const added = placeMissingCards(after, positions);
+
+        expect(Object.keys(added)).toEqual(["format"]);
+        const addedRect = cardRectOf(after.find((card) => card.key === "format")!, added.format);
+        for (const card of before) {
+            expect(overlaps(addedRect, cardRectOf(card, positions[card.key]))).toBe(false);
+        }
+    });
+});
+
+describe("carryOverPositions", () => {
+    const positions: Record<string, CardPosition> = {
+        helper: { x: 400, y: 300 },
+        "BoardView.handleSave": { x: 120, y: 200 },
+    };
+
+    it("moves a renamed card's position to its new key", () => {
+        const nextSource = source.replace("function helper()", "function readLimit()");
+        const carried = carryOverPositions(
+            { text: source, model: modelOf(source) },
+            { text: nextSource, model: modelOf(nextSource) },
+            positions,
+        );
+
+        expect(carried.positions.readLimit).toEqual({ x: 400, y: 300 });
+        expect(carried.renamed).toEqual({ helper: "readLimit" });
+    });
+
+    it("moves an export card's position when the exported card is renamed", () => {
+        const nextSource = source.replace("export function BoardView()", "export function BoardPage()");
+        const carried = carryOverPositions(
+            { text: source, model: modelOf(source) },
+            { text: nextSource, model: modelOf(nextSource) },
+            { ...positions, "export:BoardView": { x: 900, y: 140 } },
+        );
+
+        expect(carried.positions["export:BoardPage"]).toEqual({ x: 900, y: 140 });
+        expect(carried.renamed["export:BoardView"]).toBe("export:BoardPage");
+    });
+});

@@ -1,0 +1,16 @@
+{
+    "folders": [
+        {
+            "path": "../Meldrift"
+        },
+        {
+            "path": "../Meldrift-docs"
+        },
+        {
+            "path": "../Meldrift-engine"
+        },
+        {
+            "path": "."
+        }
+    ]
+}

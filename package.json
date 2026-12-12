@@ -1,0 +1,121 @@
+{
+    "name": "meldrift-code",
+    "displayName": "Meldrift Code",
+    "description": "Open a TypeScript, JavaScript, Java, C# or Python file as a Meldrift canvas: functions, state and entities become cards, and the VS Code editor beside it follows the selected card.",
+    "version": "1.0.0",
+    "private": true,
+    "publisher": "meldrift",
+    "author": "Kyuho Kim",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/Kim-kyuho/Meldrift-code.git"
+    },
+    "engines": {
+        "vscode": "^1.100.0"
+    },
+    "categories": [
+        "Visualization",
+        "Other"
+    ],
+    "main": "./dist/extension.js",
+    "contributes": {
+        "customEditors": [
+            {
+                "viewType": "meldriftCode.canvas",
+                "displayName": "Meldrift Code",
+                "selector": [
+                    {
+                        "filenamePattern": "*.ts"
+                    },
+                    {
+                        "filenamePattern": "*.tsx"
+                    },
+                    {
+                        "filenamePattern": "*.mts"
+                    },
+                    {
+                        "filenamePattern": "*.cts"
+                    },
+                    {
+                        "filenamePattern": "*.js"
+                    },
+                    {
+                        "filenamePattern": "*.jsx"
+                    },
+                    {
+                        "filenamePattern": "*.mjs"
+                    },
+                    {
+                        "filenamePattern": "*.cjs"
+                    },
+                    {
+                        "filenamePattern": "*.java"
+                    },
+                    {
+                        "filenamePattern": "*.cs"
+                    },
+                    {
+                        "filenamePattern": "*.py"
+                    }
+                ],
+                "priority": "option"
+            }
+        ],
+        "commands": [
+            {
+                "command": "meldriftCode.openCanvas",
+                "title": "Open Canvas",
+                "category": "Meldrift Code",
+                "icon": "$(type-hierarchy)"
+            }
+        ],
+        "menus": {
+            "editor/title": [
+                {
+                    "command": "meldriftCode.openCanvas",
+                    "when": "resourceLangId =~ /^(typescript|typescriptreact|javascript|javascriptreact|java|csharp|python)$/ && activeCustomEditorId != meldriftCode.canvas",
+                    "group": "navigation"
+                }
+            ],
+            "explorer/context": [
+                {
+                    "command": "meldriftCode.openCanvas",
+                    "when": "resourceExtname =~ /^\\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|java|cs|py)$/",
+                    "group": "navigation"
+                }
+            ]
+        }
+    },
+    "scripts": {
+        "build": "node esbuild.mjs && npm run build:css",
+        "build:css": "tailwindcss -i src/webview/styles.css -o dist/webview/webview.css --minify",
+        "watch": "concurrently --kill-others --names js,css \"node esbuild.mjs --watch\" \"tailwindcss -i src/webview/styles.css -o dist/webview/webview.css --watch\"",
+        "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.webview.json",
+        "test": "vitest run",
+        "test:watch": "vitest"
+    },
+    "dependencies": {
+        "@lezer/highlight": "^1.2.5",
+        "lucide-react": "^1.82.0",
+        "react": "19.3.1",
+        "react-dom": "19.3.1",
+        "react-rnd": "^10.5.3",
+        "typescript": "^5.9.3",
+        "web-tree-sitter": "^0.27.2",
+        "zod": "^4.6.7"
+    },
+    "devDependencies": {
+        "@tailwindcss/cli": "^4.3.5",
+        "@types/node": "^24.19.4",
+        "@types/react": "^19.3.3",
+        "@types/react-dom": "^19.0.0",
+        "@types/vscode": "~1.100.0",
+        "concurrently": "^10.0.7",
+        "esbuild": "^0.28.2",
+        "tailwindcss": "^4.3.5",
+        "tree-sitter-c-sharp": "^0.24.0",
+        "tree-sitter-java": "^0.23.5",
+        "tree-sitter-python": "^0.25.0",
+        "vitest": "^5.1.2"
+    }
+}

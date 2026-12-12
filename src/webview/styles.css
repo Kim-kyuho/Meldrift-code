@@ -1,0 +1,48 @@
+@import "tailwindcss" source("./");
+
+@theme inline {
+    --color-editor: var(--vscode-editor-background);
+    --color-editor-foreground: var(--vscode-editor-foreground);
+    --color-muted: var(--vscode-descriptionForeground);
+    --color-line-number: var(--vscode-editorLineNumber-foreground);
+    --color-border: var(--vscode-panel-border, var(--vscode-editorGroup-border));
+    --color-hover: var(--vscode-list-hoverBackground);
+    --color-toolbar: var(--vscode-editorWidget-background);
+}
+
+:root {
+    --board-dot-color: color-mix(in srgb, var(--vscode-editorLineNumber-foreground) 35%, transparent);
+}
+
+html,
+body,
+#root {
+    height: 100%;
+}
+
+body {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: var(--vscode-editor-background);
+    color: var(--vscode-editor-foreground);
+    font-family: var(--vscode-font-family);
+    font-size: var(--vscode-font-size);
+}
+
+.meldrift-board {
+    background-color: var(--vscode-editor-background);
+    background-image: radial-gradient(var(--board-dot-color) 1px, transparent 1px);
+    background-size: 24px 24px;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.card-selected {
+    outline: 2px dashed #0ea5e9;
+    outline-offset: 2px;
+}
+
+html[data-board-panning="true"] .board-scroll-layer {
+    cursor: grabbing;
+}

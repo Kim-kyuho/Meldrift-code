@@ -1,4 +1,4 @@
-import { LoaderCircle, Waypoints } from "lucide-react";
+import { LayoutGrid, LoaderCircle, Waypoints } from "lucide-react";
 import type { CodeRelationKind } from "../../../shared/code-objects";
 import { relationStyles } from "./BoardRelationsLayer";
 
@@ -6,6 +6,7 @@ type CanvasToolbarProps = {
     showAllRelations: boolean;
     indexing: boolean;
     onToggleRelations: () => void;
+    onRearrange: () => void;
 };
 
 const legendItems: { kind: CodeRelationKind; label: string }[] = [
@@ -25,6 +26,7 @@ export default function CanvasToolbar({
     showAllRelations,
     indexing,
     onToggleRelations,
+    onRearrange,
 }: CanvasToolbarProps) {
     return (
         <>
@@ -38,6 +40,15 @@ export default function CanvasToolbar({
                 >
                     <Waypoints className="h-3.5 w-3.5" />
                     All relations
+                </button>
+                <button
+                    type="button"
+                    className={buttonClass}
+                    onClick={onRearrange}
+                    title="Place every card in the default layout"
+                >
+                    <LayoutGrid className="h-3.5 w-3.5" />
+                    Rearrange
                 </button>
                 {indexing && (
                     <span className="inline-flex items-center gap-1.5 text-xs text-muted">

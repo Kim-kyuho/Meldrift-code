@@ -8,6 +8,9 @@
     --color-border: var(--vscode-panel-border, var(--vscode-editorGroup-border));
     --color-hover: var(--vscode-list-hoverBackground);
     --color-toolbar: var(--vscode-editorWidget-background);
+    --color-tooltip: var(--vscode-editorHoverWidget-background);
+    --color-tooltip-foreground: var(--vscode-editorHoverWidget-foreground);
+    --color-tooltip-border: var(--vscode-editorHoverWidget-border);
 }
 
 :root {

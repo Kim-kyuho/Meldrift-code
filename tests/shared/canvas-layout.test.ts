@@ -9,6 +9,8 @@ import {
     layoutCardsOf,
     placeMissingCards,
     regionRectsOf,
+    shortenLabel,
+    topLeftKeyOf,
     type CardPosition,
     type CardRect,
 } from "../../src/shared/canvas-layout";
@@ -74,6 +76,31 @@ describe("cardWidthOf", () => {
     });
 });
 
+describe("shortenLabel", () => {
+    const names = ["boardList", "createBoardOpen", "setCreateBoardOpen", "editBoardOpen", "setEditBoardOpen", "boardListMessage"];
+
+    it("cuts a long list at a separator and keeps the closing bracket", () => {
+        const label = `{ ${names.join(", ")} }`;
+        const shortened = shortenLabel(label);
+
+        expect(shortened.endsWith(", … }")).toBe(true);
+        expect(label.startsWith(shortened.slice(0, -"… }".length))).toBe(true);
+        expect(cardWidthOf({ kind: "state", badge: "useBoardList", label, rows: [], exported: false })).toBeLessThan(420);
+
+        const parameters = `carryReduce0(long[]${",long".repeat(24)})`;
+        expect(shortenLabel(parameters).startsWith("carryReduce0(long[],")).toBe(true);
+        expect(shortenLabel(parameters).endsWith(",…)")).toBe(true);
+        expect(shortenLabel(names.join(", ")).endsWith(", …")).toBe(true);
+    });
+
+    it("keeps short lists and single names whole", () => {
+        expect(shortenLabel("menuOpen, zoom")).toBe("menuOpen, zoom");
+
+        const longName = "handleToggleSelectionModeAndKeepEveryNameVisibleOnTheCanvas";
+        expect(shortenLabel(longName)).toBe(longName);
+    });
+});
+
 describe("placeMissingCards", () => {
     it("places every card without overlap on the first layout", () => {
         const cards = layoutCardsOf(modelOf(source), []);
@@ -115,6 +142,19 @@ describe("placeMissingCards", () => {
         for (const card of before) {
             expect(overlaps(addedRect, cardRectOf(card, positions[card.key]))).toBe(false);
         }
+    });
+});
+
+describe("topLeftKeyOf", () => {
+    it("finds the first card in reading order", () => {
+        expect(topLeftKeyOf({ b: { x: 300, y: 100 }, a: { x: 100, y: 100 }, c: { x: 0, y: 200 } })).toBe("a");
+        expect(topLeftKeyOf({})).toBeNull();
+    });
+
+    it("finds an import card after a fresh layout", () => {
+        const cards = layoutCardsOf(modelOf(source), [importer]);
+        const key = topLeftKeyOf(placeMissingCards(cards, {}));
+        expect(cards.find((card) => card.key === key)?.kind).toBe("import");
     });
 });
 

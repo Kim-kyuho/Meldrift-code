@@ -33,6 +33,9 @@ export const webviewMessageSchema = z.discriminatedUnion("type", [
         key: z.string(),
         inEditor: z.boolean(),
     }),
+    z.object({
+        type: z.literal("rearrangeCanvas"),
+    }),
 ]);
 
 export type WebviewMessage = z.infer<typeof webviewMessageSchema>;
@@ -59,4 +62,7 @@ export type HostMessage =
     | {
         type: "focusObject";
         key: string | null;
+    }
+    | {
+        type: "layoutReset";
     };

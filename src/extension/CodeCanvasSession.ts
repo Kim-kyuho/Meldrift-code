@@ -40,6 +40,7 @@ type ImporterSource = {
 };
 
 const changeDelay = 150;
+const rearrangeAction = "Rearrange";
 const nodeModulesSegment = `${path.sep}node_modules${path.sep}`;
 
 export class CodeCanvasSession implements vscode.Disposable {
@@ -174,7 +175,27 @@ export class CodeCanvasSession implements vscode.Disposable {
             case "openLink":
                 await this.services.openLink(this, message.key, message.inEditor);
                 break;
+            case "rearrangeCanvas":
+                await this.rearrangeCanvas();
+                break;
         }
+    }
+
+    private async rearrangeCanvas() {
+        const choice = await vscode.window.showWarningMessage(
+            `Rearrange all cards in ${path.basename(this.document.uri.fsPath)}?`,
+            {
+                modal: true,
+                detail: "Every card goes back to the default layout. Positions you set by hand in this canvas are replaced.",
+            },
+            rearrangeAction,
+        );
+        if (choice !== rearrangeAction) {
+            return;
+        }
+
+        this.services.layoutStore.resetPositions(this.relativePath);
+        this.post({ type: "layoutReset" });
     }
 
     private async selectObject(key: string | null, focusEditor: boolean) {

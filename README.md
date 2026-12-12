@@ -15,6 +15,10 @@ You still write code in the normal VS Code editor. The canvas opens beside it an
 
 Meldrift Code brings the canvas idea of Meldrift, a Markdown board app, to source code. In Meldrift, one Markdown file becomes one board. Here, one source file becomes one canvas.
 
+![The Meldrift Code canvas for a React component, next to the VS Code editor](docs/images/meldrift-code-canvas.png)
+
+*The canvas for `BoardMarkdownEditor.tsx` (left) next to the normal VS Code editor (right). The selected `handleInsertSection` card is highlighted in the editor, and the lines show what it uses: the `canEdit` and `onAddSection` props and the `activeBlock` state.*
+
 ## Contents
 
 - [Features](#features)
@@ -131,14 +135,23 @@ Region size is calculated from the cards inside it. Drag a region's header to mo
 
 ### Cards
 
-Each card shows a kind badge (such as `function`, `useState`, `method`, `prop`, `const`, `type` or `import`) and a name. Names, badges and list rows are always shown in full, and a card grows wider to fit a long name.
+Each card shows a kind badge (such as `function`, `useState`, `method`, `prop`, `const`, `type` or `import`) and a name. A name is never cut in the middle, and a card grows wider to fit a long name.
 
-Hover a card for more detail. Depending on the card, the tooltip shows:
+Long comma-separated lists are shortened at a comma and end with `…`. For example, `{ boardList, … }`. This applies to:
+
+- names destructured from a custom hook
+- a `useEffect` dependency list
+- the parameter types of an overloaded Java or C# method
+
+Rest the mouse on the card to see the whole list in a tooltip below it, broken into lines at the commas.
+
+Rest the mouse on a card for a moment to see a tooltip with more detail. Depending on the card, it shows:
 
 - for an import card: the module it comes from, the imported names, or "Source not found"
 - for an importer card: the names that file uses
 - for an export card: the exported name, or "Definition not found"
 - for a `useEffect` card: dependencies that have no card
+- for a shortened list: every item, wrapped at the commas
 
 | Card | Color | What it represents |
 | --- | --- | --- |
@@ -229,8 +242,11 @@ To find the files that import the current file, Meldrift Code builds an index of
 | Move a frame | Drag its title. The cards inside move with it |
 | Move a region | Drag its header. All of its cards move with it |
 | Show every relation | The **All relations** toggle in the toolbar |
+| Put every card back in the default layout | The **Rearrange** button in the toolbar. VS Code asks you to confirm first |
 
 Frames and regions have no saved size. They always wrap the cards inside them, so dragging a card outside a frame makes the frame larger.
+
+**Rearrange** places every card as if the canvas were opened for the first time. It replaces the positions you set by hand in that canvas, including saved positions of cards that no longer exist, and it cannot be undone. Use it when cards overlap or the layout gets messy. The zoom level stays the same, and the canvas scrolls to the selected card, or to the top-left card if nothing is selected.
 
 ## Language details
 
@@ -310,8 +326,8 @@ The canvas, the sync with the editor and the saved layout are the same for every
 - **Syntax only:** relations come from syntax, not from type information. Calls through objects of unknown type are not linked, and in C# an expression like `Status = Status.Active` cannot tell a type from a property of the same name.
 - **C#:** `global using` directives in other files and SDK implicit usings (`ImplicitUsings`) are not followed yet. Types reached only through them do not get import cards or relations.
 - **Java:** source files that do not follow the package-equals-folder convention, and second top-level types in one file, are not found by import resolution.
-- **Very wide cards:** card names are never shortened, so a card with a very long name, such as a hook result destructured into many names, can be very wide.
-- **Wider cards after an update:** layouts saved before an update that made cards wider are not rearranged, so neighboring cards may overlap until you move them.
+- **Long single names:** a single name is never shortened, so a card with a very long name and no commas can be wide.
+- **Card sizes can change between versions:** saved layouts are not rearranged automatically, so after an update neighboring cards may overlap. Use **Rearrange** to fix the layout.
 - **Not tested inside VS Code yet:** the Java, C# and Python support has been tested on sample and real-world code outside VS Code, but not yet in daily use inside VS Code.
 
 ## Development

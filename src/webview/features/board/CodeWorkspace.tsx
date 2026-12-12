@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { carryOverPositions, layoutCardsOf, type ViewportState } from "../../../shared/canvas-layout";
+import { carryOverPositions, layoutCardsOf, topLeftKeyOf, type ViewportState } from "../../../shared/canvas-layout";
 import { isImporterKey, type CodeModel, type ImporterLink } from "../../../shared/code-objects";
 import type { DocumentSnapshot, HostMessage } from "../../../shared/protocol";
 import { useHostMessages } from "../../useHostMessages";
@@ -94,6 +94,18 @@ export default function CodeWorkspace() {
                     focusCard(message.key);
                 }
                 break;
+            case "layoutReset": {
+                const current = documentRef.current;
+                if (!current) {
+                    break;
+                }
+                const positions = cardPositions.rearrangeCards(layoutCardsOf(current.model, importersRef.current));
+                const focusKey = selectedKey ?? topLeftKeyOf(positions);
+                if (focusKey) {
+                    focusCard(focusKey);
+                }
+                break;
+            }
         }
     };
 
@@ -171,6 +183,7 @@ export default function CodeWorkspace() {
                     showAllRelations={showAllRelations}
                     indexing={indexing}
                     onToggleRelations={() => setShowAllRelations((current) => !current)}
+                    onRearrange={() => postToHost({ type: "rearrangeCanvas" })}
                 />
             )}
             onSelect={handleSelect}

@@ -6,10 +6,14 @@ import {
     cardHeightOf,
     cardRowHeight,
     cardWidthOf,
+    labelPartsOf,
+    shortenLabel,
     type CardPosition,
     type LayoutCard,
 } from "../../../shared/canvas-layout";
 import type { CanvasCardData, RelationDirection } from "../board/canvas-cards";
+import CardTooltip from "./CardTooltip";
+import { useCardTooltip } from "./useCardTooltip";
 
 type ObjectCardState = {
     selected: boolean;
@@ -48,6 +52,7 @@ const exportBadgeClass = `${badgeClass} bg-emerald-100 font-medium text-emerald-
 const kindBadgeClass = `${badgeClass} bg-black/[0.06] text-neutral-600`;
 
 const dragThreshold = 3;
+const tooltipLineLength = 48;
 
 function isLinkCard(card: CanvasCardData): boolean {
     return card.kind === "import" || card.kind === "importer";
@@ -55,6 +60,31 @@ function isLinkCard(card: CanvasCardData): boolean {
 
 function canNavigate(card: CanvasCardData): boolean {
     return Boolean(card.importer) || (card.object?.importTarget?.uris.length ?? 0) > 0;
+}
+
+function wrapLabel(label: string): string[] {
+    const lines: string[] = [];
+    let line = "";
+
+    for (const part of labelPartsOf(label)) {
+        if (line && `${line}${part}`.trimEnd().length > tooltipLineLength) {
+            lines.push(line.trimEnd());
+            line = "";
+        }
+        line += part;
+    }
+    if (line) {
+        lines.push(line.trimEnd());
+    }
+
+    return lines;
+}
+
+function titleLinesOf(head: string, label: string): string[] {
+    if (shortenLabel(label) === label) {
+        return [`${head} ${label}`.trim()];
+    }
+    return [head, ...wrapLabel(label)];
 }
 
 function tooltipOf(card: CanvasCardData): string {
@@ -69,7 +99,7 @@ function tooltipOf(card: CanvasCardData): string {
     }
 
     if (card.codeExport) {
-        lines.push(`${card.badge} ${card.label}`);
+        lines.push(...titleLinesOf(card.badge, card.label));
         if (card.codeExport.name !== card.label) {
             lines.push(`as ${card.codeExport.name}`);
         }
@@ -84,7 +114,7 @@ function tooltipOf(card: CanvasCardData): string {
         return card.label;
     }
 
-    lines.push(`${card.exported ? "export " : ""}${card.badge} ${card.label}`.trim());
+    lines.push(...titleLinesOf(`${card.exported ? "export " : ""}${card.badge}`, card.label));
 
     if (object.importTarget) {
         lines.push(`from "${object.importTarget.specifier}"`);
@@ -140,6 +170,7 @@ function ObjectCard({
 }: ObjectCardProps) {
     const draggedRef = useRef(false);
     const navigable = canNavigate(card);
+    const { anchor: tooltipAnchor, showTooltip, hideTooltip } = useCardTooltip();
 
     const deltaOf = (data: DraggableData): CardPosition => ({
         x: data.x - position.x,
@@ -180,6 +211,7 @@ function ObjectCard({
             cancel=".card-action"
             onDragStart={() => {
                 draggedRef.current = false;
+                hideTooltip();
             }}
             onDrag={(_event, data) => {
                 const delta = deltaOf(data);
@@ -196,7 +228,6 @@ function ObjectCard({
                 data-card-key={card.key}
                 role="button"
                 tabIndex={0}
-                title={tooltipOf(card)}
                 className={cardClassOf(card, state)}
                 style={{
                     backgroundColor: cardColors[card.kind],
@@ -205,13 +236,17 @@ function ObjectCard({
                 onClick={handleClick}
                 onDoubleClick={(event) => onOpen(card.key, event.altKey)}
                 onKeyDown={handleKeyDown}
+                onMouseEnter={(event) => showTooltip(event.currentTarget)}
+                onMouseLeave={hideTooltip}
+                onMouseDown={hideTooltip}
+                onWheel={hideTooltip}
             >
                 <div className="flex shrink-0 items-center gap-1.5" style={{ height: cardHeight }}>
                     {card.exported && <span className={exportBadgeClass}>export</span>}
                     {card.badge && (
                         <span className={card.kind === "export" ? exportBadgeClass : kindBadgeClass}>{card.badge}</span>
                     )}
-                    {card.label && <span className="flex-1 whitespace-nowrap">{card.label}</span>}
+                    {card.label && <span className="flex-1 whitespace-nowrap">{shortenLabel(card.label)}</span>}
                     {isLinkCard(card) && (
                         <button
                             type="button"
@@ -243,6 +278,7 @@ function ObjectCard({
                         className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-amber-500"
                     />
                 )}
+                {tooltipAnchor && <CardTooltip text={tooltipOf(card)} anchor={tooltipAnchor} />}
             </div>
         </Rnd>
     );

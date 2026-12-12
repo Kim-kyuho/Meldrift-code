@@ -76,8 +76,12 @@ const rowFontSize = 12;
 const badgeExtraWidth = 16;
 const exportBadgeWidth = 52;
 const importerBadge = "imported by";
+const maxLabelWidth = 160;
+const labelPartPattern = /[^,]*,\s*|[^,]+$/g;
+const closingBracketPattern = /\s*[)\]}]$/;
+const ellipsis = "…";
 const fullWidthCharPattern = /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6\u{10000}-\u{10ffff}]/u;
-const extraWideCharPattern = /[mwMW@%]/;
+const extraWideCharPattern = /[mwMW@%…]/;
 const wideCharPattern = /[A-HK-Z&]/;
 const narrowCharPattern = /[ijlftrI.,:;'"!|()[\]{} ]/;
 const fullWidthCharEm = 1;
@@ -165,8 +169,31 @@ function monospaceWidthOf(text: string, fontSize: number): number {
     return em * fontSize;
 }
 
+export function labelPartsOf(label: string): string[] {
+    return label.match(labelPartPattern) ?? [];
+}
+
+export function shortenLabel(label: string): string {
+    const parts = labelPartsOf(label);
+    if (parts.length < 2 || textWidthOf(label, labelFontSize) <= maxLabelWidth) {
+        return label;
+    }
+
+    const closing = label.match(closingBracketPattern)?.[0] ?? "";
+    let shortened = parts[0];
+
+    for (const part of parts.slice(1)) {
+        if (textWidthOf(`${shortened}${part}${ellipsis}${closing}`, labelFontSize) > maxLabelWidth) {
+            break;
+        }
+        shortened += part;
+    }
+
+    return `${shortened}${ellipsis}${closing}`;
+}
+
 export function cardWidthOf(card: CardSize): number {
-    let headerWidth = textWidthOf(card.label, labelFontSize);
+    let headerWidth = textWidthOf(shortenLabel(card.label), labelFontSize);
 
     if (card.badge) {
         headerWidth += textWidthOf(card.badge, badgeFontSize) + badgeExtraWidth;
@@ -555,6 +582,25 @@ function findFreePosition(
         x: anchor?.x ?? canvasMargin,
         y: fallbackTop,
     };
+}
+
+function isBeforeInReadingOrder(position: CardPosition, other: CardPosition): boolean {
+    if (position.y !== other.y) {
+        return position.y < other.y;
+    }
+    return position.x < other.x;
+}
+
+export function topLeftKeyOf(positions: Record<string, CardPosition>): string | null {
+    let foundKey: string | null = null;
+
+    for (const [key, position] of Object.entries(positions)) {
+        if (foundKey === null || isBeforeInReadingOrder(position, positions[foundKey])) {
+            foundKey = key;
+        }
+    }
+
+    return foundKey;
 }
 
 export function placeMissingCards(

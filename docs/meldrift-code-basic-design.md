@@ -283,7 +283,9 @@ Meldrift 카드의 3단계 인터랙션(`idle → selected → editing`)과 맞�
 ## 6. 캔버스
 
 - 카드에는 이름만 표시한다. 종류는 색과 모양으로 구분한다(Meldrift 메모 팔레트 사용): 함수는 흰색, useEffect는 주황색, 상태는 하늘색, props는 보라색, 상수는 회색, 엔티티(zod 스키마 포함)는 노란색, 외부연결은 테두리 카드에 ↗ 아이콘. 높이는 고정, 폭은 이름 길이에 맞추고, 리사이즈는 없다. 전체 서명은 hover 툴팁으로 보여준다.
-- 카드의 이름·배지·return 항목은 자르지 않는다(`…` 없음, 폭 상한 없음). 폭은 글자 종류별 폭으로 넉넉하게 추정한다: 한글·한자는 1em, `m`·`w`·`M`·`W`는 0.95em, 대문자는 0.72em, `i`·`l`·괄호 같은 좁은 글자는 0.4em, 나머지는 0.6em, return 항목(고정폭)은 0.61em. Meldrift·JDK·Python 표준 라이브러리·eShop의 카드 65,449개를 macOS 기본 글꼴로 렌더링해 모두 추정 폭 안에 들어오는 것을 확인했다. 분해한 훅 반환값처럼 이름이 많은 카드는 아주 넓어진다(Meldrift `useBoardList` 약 2,860px).
+- 카드 이름은 이름 하나를 중간에서 자르지 않는다. 쉼표로 나뉜 목록(분해한 훅 반환값 `{ a, b }`, useEffect 의존성, Java·C# 오버로드의 매개변수 타입)이 160px을 넘으면 앞에서부터 들어가는 만큼만 쉼표 단위로 보여주고 `…`와 닫는 괄호를 붙인다(`{ boardList, … }`). 전체 목록은 카드 툴팁에서 쉼표 단위로 줄을 바꿔(한 줄 48자 안팎) 보여준다.
+- 카드 툴팁은 브라우저 기본 `title`이 아니라 웹뷰가 직접 그린다(`CardTooltip`, `useCardTooltip`). 마우스를 올리고 0.4초 뒤 카드 아래(공간이 없으면 위)에 VS Code hover 색(`editorHoverWidget-*`)으로 보이고, 마우스를 떼거나 누르거나 휠을 굴리면 사라진다. VS Code 웹뷰에서 기본 `title` 툴팁이 보이지 않는다는 사용자 보고가 있어 바꿨다(원인은 확인 못 함). 쉼표가 없는 긴 이름은 그대로 두고 카드가 넓어진다. 배지·return 항목도 자르지 않는다.
+- 카드 폭은 글자 종류별 폭으로 넉넉하게 추정한다: 한글·한자는 1em, `m`·`w`·`M`·`W`·`…`는 0.95em, 대문자는 0.72em, `i`·`l`·괄호 같은 좁은 글자는 0.4em, 나머지는 0.6em, return 항목(고정폭)은 0.61em. Meldrift·JDK·Python 표준 라이브러리·eShop의 카드 65,487개(목록을 줄인 카드 3,004개 포함)를 macOS 기본 글꼴로 렌더링해 모두 추정 폭 안에 들어오는 것을 확인했다.
 - 조작은 Meldrift와 같다. 패닝·줌·트랙패드·휠(`useBoardZoom`, `useBoardScroll`, `useBoardPinchZoom`), 카드·프레임 드래그 이동(프레임은 안의 카드와 함께 움직임). 모드 `1` 사각 다중 선택 이동은 아직 구현하지 않았다.
 - 카드 모양: 머리줄에 `export` 배지, 종류 배지, 이름을 놓는다. 외부연결 카드는 점선 테두리와 ↗ 버튼을 붙인다. export 카드는 옅은 초록 배경에 초록 배지다. return 카드는 머리줄 아래에 돌려주는 것 목록을 한 줄씩 놓아 높이가 늘어난다(분홍색). 프레임의 위치·크기는 저장하지 않고 안의 카드 범위 + 여백으로 계산한다.
 - **관계선**: 기본은 선택한 오브젝트의 관계만 그린다. `BoardWorkspace` 같은 파일은 관계가 수백 개라 전부 그리면 읽을 수 없다. 도구줄 토글로 전체를 표시할 수 있다. 경로는 Meldrift `getCardCornerAnchor`·`getCornerLinkPath`의 직각 경로 방식에 화살표를 붙여 쓴다.
@@ -297,6 +299,10 @@ Meldrift 카드의 3단계 인터랙션(`idle → selected → editing`)과 맞�
   - Internal 영역(가운데): 위쪽 줄에 엔티티·상수, 그 아래 소스 순서대로 프레임과 카드. 프레임 안은 위에서부터 props 줄, 상태 줄, 함수 격자, useEffect 줄, return 줄.
   - Export 영역(오른쪽): export 카드 열, 그 오른쪽에 importer 카드 열.
 - **새로 생긴 오브젝트**는 소스에서 바로 앞 오브젝트 근처의 빈자리에 놓는다(Meldrift `board-scatter`의 최소 간격 규칙). 기존 카드는 움직이지 않는다.
+- **재정렬**: 도구줄 `Rearrange` 버튼으로 이 캔버스의 모든 카드를 처음 배치로 다시 놓는다. 손으로 옮긴 좌표가 모두 바뀌므로 호스트가 VS Code 모달(`showWarningMessage`, `modal: true`)로 확인을 받는다. 웹뷰 안에서는 `confirm()`이 동작하지 않는다(웹뷰 iframe에 `allow-modals`가 없음, 추정).
+  - 확인하면 호스트가 이 파일의 저장된 좌표를 모두 지운다(지금 없는 키의 좌표 포함). 지우지 않으면 브랜치를 바꿨다가 돌아왔을 때 예전 좌표가 새 배치와 겹친다.
+  - 웹뷰는 처음 배치를 계산해 `moveObjects`로 저장한다. 뷰포트 배율은 그대로 두고, 선택한 카드(없으면 맨 왼쪽 위 카드)가 화면 밖이면 그 카드로 스크롤한다.
+  - 되돌리기는 없다.
 - 생성·삭제는 캔버스에서 하지 않는다. 코드에서 함수를 지우면 카드가 사라지고, 새로 쓰면 카드가 생긴다.
 
 ---
@@ -522,6 +528,7 @@ interface LanguageAdapter {
 - 저장 위치는 개인 저장소인 `ExtensionContext.workspaceState`다. 키는 `layout:v2:<워크스페이스 기준 상대 경로>`다. 영역 3분할로 처음 배치가 바뀌어 v2로 올렸고, 이전 좌표는 읽지 않는다. 레포에 파일이 생기지 않고 팀과 공유하지 않는다.
 - 카드 이동이 끝나면 저장한다(500ms 묶음). 코드 파일은 건드리지 않는다.
 - 사라진 키의 좌표는 바로 지우지 않는다. 브랜치를 바꿨다가 돌아왔을 때 자리를 되살리기 위해서다. 지금 없는 키는 파일당 300개까지 남기고 넘으면 오래된 것부터 정리한다.
+- 재정렬([6장](#6-캔버스))을 확인하면 그 파일의 좌표를 모두 지운다(`resetPositions`). 뷰포트는 남긴다.
 
 ---
 
@@ -534,10 +541,12 @@ interface LanguageAdapter {
 | | `moveObjects` | `positions` (바뀐 좌표만) |
 | | `saveViewport` | `viewport` (`zoom`, `scrollLeft`, `scrollTop`) |
 | | `openLink` | `key`, `inEditor` |
+| | `rearrangeCanvas` | 없음. 재정렬 확인을 요청한다 |
 | 호스트 → 웹뷰 | `init` | `languageSupported`, `layout`, `selectedKey` + 스냅숏(`text`, `model`, `dirtyKeys`) |
 | | `documentChanged` | 스냅숏 |
 | | `externalLinks` | `importers`, `indexing` |
 | | `focusObject` | `key`(선택 해제는 `null`). 소스 편집기의 커서가 옮겨 갔을 때, 다른 캔버스에서 이동해 왔을 때 |
+| | `layoutReset` | 없음. 재정렬을 확인해 저장된 좌표를 지웠다. 웹뷰는 처음 배치로 다시 놓는다 |
 
 - 메시지 타입은 이 파일 하나에 둔다. 호스트는 웹뷰에서 받은 메시지를 zod로 검증한다(Meldrift와 같은 검증 방식).
 - 테마 메시지는 없다. VS Code가 웹뷰 `body`에 붙이는 `vscode-light`·`vscode-dark`·`vscode-high-contrast` 클래스와 `--vscode-*` CSS 변수로 맞춘다.
@@ -690,6 +699,7 @@ Meldrift 패키지는 배포하지 않는 workspace 패키지라 다른 레포�
 - 카드 종류·export 배지, 프레임의 return 카드와 프레임 안 나머지 코드의 관계
 - Import · Internal · Export 3개 영역(영역 드래그 포함), export 카드와 `export`·importer 관계, 좌표 저장 키 v2
 - 웹뷰: 캔버스(패닝·줌·핀치, 카드·프레임·영역 드래그, 관계선과 범례, 전체 관계 토글, 색인 중 표시), 선택·hover·미저장 피드백
+- 재정렬(2026-12-12): 도구줄 `Rearrange`, 호스트 확인 모달, 저장 좌표 삭제 후 처음 배치. 웹뷰 쪽은 Chromium에서 가짜 호스트로, `LayoutStore.resetPositions`는 단위 테스트로 확인했다. VS Code의 확인 모달은 직접 확인하지 않았다
 - 측정: Meldrift `BoardWorkspace.tsx`에서 카드 157장(export 3장 포함), 분해·export·관계·처음 배치까지 약 23ms, 카드 겹침 0, 영역 겹침 0
 - Java·C#·Python 어댑터(2026-12-12): tree-sitter 공통 기반([9.2](#92-tree-sitter-공통-기반)), 언어별 분해·관계·export·import 해석([9.3](#93-java)~[9.5](#95-python)), C# 타입 선언 색인, `ImportTarget.uris`와 여러 대상 Quick Pick, 매니페스트 언어 추가. 테스트는 언어별 문자열 예제와 `tests/fixtures/python-project`. 실제 소스(JDK `java.base`, Python 3.13 표준 라이브러리, C# MediatR·eShop)로 Node에서 분해·색인을 확인했다([1.1](#11-확인한-것과-추정))
 

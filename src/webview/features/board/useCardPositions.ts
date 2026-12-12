@@ -33,6 +33,12 @@ export function useCardPositions() {
         commit({ ...base, ...added }, changed);
     }, [commit]);
 
+    const rearrangeCards = useCallback((cards: LayoutCard[]): Positions => {
+        const next = placeMissingCards(cards, {});
+        commit(next, next);
+        return next;
+    }, [commit]);
+
     const moveCards = useCallback((updates: Positions) => {
         commit({ ...positionsRef.current, ...updates }, updates);
     }, [commit]);
@@ -43,6 +49,7 @@ export function useCardPositions() {
         positions,
         resetPositions,
         arrangeCards,
+        rearrangeCards,
         moveCards,
         currentPositions,
     };

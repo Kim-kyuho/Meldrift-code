@@ -56,6 +56,14 @@ export class LayoutStore {
         });
     }
 
+    resetPositions(filePath: string) {
+        const layout = this.read(filePath);
+        this.schedule(filePath, {
+            ...layout,
+            positions: {},
+        });
+    }
+
     updateViewport(filePath: string, viewport: ViewportState) {
         const layout = this.read(filePath);
         this.schedule(filePath, {

@@ -1,7 +1,8 @@
 import path from "node:path";
-import type { CodeExport, CodeObject, CodeRelation } from "../../shared/code-objects";
+import type { CanvasKind, CodeExport, CodeObject, CodeRelation } from "../../shared/code-objects";
 import { cSharpAdapter } from "./csharp/csharp-adapter";
 import { javaAdapter } from "./java/java-adapter";
+import { markdownAdapter } from "./markdown/markdown-adapter";
 import { pythonAdapter } from "./python/python-adapter";
 import { typeScriptAdapter } from "./typescript/typescript-adapter";
 
@@ -16,6 +17,7 @@ export type WorkspaceIndex = {
 };
 
 export interface LanguageAdapter {
+    readonly canvasKind: CanvasKind;
     readonly languageIds: readonly string[];
     readonly fileExtensions: readonly string[];
     readonly indexInclude: string;
@@ -37,7 +39,7 @@ export const emptyWorkspaceIndex: WorkspaceIndex = {
     filesDeclaring: () => [],
 };
 
-const languageAdapters: LanguageAdapter[] = [typeScriptAdapter, javaAdapter, cSharpAdapter, pythonAdapter];
+const languageAdapters: LanguageAdapter[] = [typeScriptAdapter, javaAdapter, cSharpAdapter, pythonAdapter, markdownAdapter];
 
 export function findLanguageAdapter(languageId: string): LanguageAdapter | null {
     return languageAdapters.find((adapter) => adapter.languageIds.includes(languageId)) ?? null;

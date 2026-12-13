@@ -1,7 +1,7 @@
 import { memo } from "react";
 import type { CardRect } from "../../../shared/canvas-layout";
 import type { CodeRelation, CodeRelationKind } from "../../../shared/code-objects";
-import { getRelationPath } from "./relation-path";
+import { getCornerLinkPath, getRelationPath } from "./relation-path";
 
 type BoardRelationsLayerProps = {
     relations: CodeRelation[];
@@ -25,6 +25,7 @@ export const relationStyles: Record<CodeRelationKind, RelationStyle> = {
     import: { color: "#94a3b8", width: 1.25, dash: "5 4" },
     export: { color: "#10b981", width: 1.25, dash: "5 4" },
     trigger: { color: "#f97316", width: 2 },
+    attach: { color: "#737373", width: 1.5, dash: "6 4" },
 };
 
 const relationKinds = Object.keys(relationStyles) as CodeRelationKind[];
@@ -65,11 +66,15 @@ function BoardRelationsLayer({ relations, rects, highlightKeys, width, height }:
                     return null;
                 }
 
+                const isCornerLink = relation.kind === "attach";
+                const path = isCornerLink ? getCornerLinkPath(from, to) : getRelationPath(from, to);
+                if (!path) {
+                    return null;
+                }
+
                 const style = relationStyles[relation.kind];
                 const highlighted = highlightKeys.has(relation.from) || highlightKeys.has(relation.to);
-                const points = getRelationPath(from, to)
-                    .map((point) => `${point.x},${point.y}`)
-                    .join(" ");
+                const points = path.map((point) => `${point.x},${point.y}`).join(" ");
 
                 return (
                     <polyline
@@ -81,7 +86,7 @@ function BoardRelationsLayer({ relations, rects, highlightKeys, width, height }:
                         strokeDasharray={style.dash}
                         strokeLinejoin="round"
                         strokeOpacity={hasHighlight && !highlighted ? 0.2 : 1}
-                        markerEnd={`url(#${markerIdOf(relation.kind)})`}
+                        markerEnd={isCornerLink ? undefined : `url(#${markerIdOf(relation.kind)})`}
                     />
                 );
             })}

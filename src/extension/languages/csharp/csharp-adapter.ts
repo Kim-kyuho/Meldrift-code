@@ -11,6 +11,7 @@ import { resolveCSharpRelations } from "./csharp-relations";
 import { prepareCSharp } from "./csharp-source";
 
 export const cSharpAdapter: LanguageAdapter = {
+    canvasKind: "code",
     languageIds: ["csharp"],
     fileExtensions: [".cs"],
     indexInclude: "**/*.cs",

@@ -8,8 +8,8 @@ export function renderWebviewHtml(webview: vscode.Webview, extensionUri: vscode.
     const contentSecurityPolicy = [
         "default-src 'none'",
         `style-src ${webview.cspSource} 'unsafe-inline'`,
-        `script-src 'nonce-${nonce}'`,
-        `img-src ${webview.cspSource} data:`,
+        `script-src ${webview.cspSource} 'nonce-${nonce}'`,
+        `img-src ${webview.cspSource} https: data:`,
         `font-src ${webview.cspSource}`,
     ].join("; ");
 
@@ -24,7 +24,7 @@ export function renderWebviewHtml(webview: vscode.Webview, extensionUri: vscode.
 </head>
 <body>
     <div id="root"></div>
-    <script nonce="${nonce}" src="${scriptUri}"></script>
+    <script type="module" nonce="${nonce}" src="${scriptUri}"></script>
 </body>
 </html>`;
 }

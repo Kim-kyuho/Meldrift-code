@@ -1,4 +1,5 @@
 import type { CardRect } from "../../../shared/canvas-layout";
+import { nearestCornerOf } from "../markdown/corner-links";
 
 export type Point = {
     x: number;
@@ -58,4 +59,51 @@ export function getRelationPath(from: CardRect, to: CardRect): Point[] {
     }
 
     return [startPoint, { x: start.x, y: end.y }, endPoint];
+}
+
+// Meldrift doCardRectsOverlap: 맞닿아도 겹친 것으로 본다.
+function rectsTouch(left: CardRect, right: CardRect): boolean {
+    return left.x <= right.x + right.width &&
+        right.x <= left.x + left.width &&
+        left.y <= right.y + right.height &&
+        right.y <= left.y + left.height;
+}
+
+// Meldrift leavesMemo: 모서리에서 그 축으로 나아가면 메모 바깥으로 나가는지 본다.
+function leavesMemo(memo: CardRect, from: Point, to: Point, axis: SideAnchor["axis"]): boolean {
+    if (axis === "horizontal") {
+        if (to.x > from.x) {
+            return from.x >= memo.x + memo.width;
+        }
+        return from.x <= memo.x;
+    }
+    if (to.y > from.y) {
+        return from.y >= memo.y + memo.height;
+    }
+    return from.y <= memo.y;
+}
+
+// Meldrift getCornerLinkPath: 메모 모서리에서 카드 변의 중간점까지 직각으로 꺾는다. 카드가 메모와 겹치면 그리지 않는다.
+export function getCornerLinkPath(memo: CardRect, card: CardRect): Point[] | null {
+    if (rectsTouch(memo, card)) {
+        return null;
+    }
+
+    const from = nearestCornerOf(memo, card).corner;
+    const anchor = getSideAnchor(card, from);
+    const to = { x: anchor.x, y: anchor.y };
+
+    if (anchor.axis === "horizontal") {
+        if (!leavesMemo(memo, from, to, "horizontal")) {
+            return [from, { x: from.x, y: to.y }, to];
+        }
+        const middleX = (from.x + to.x) / 2;
+        return [from, { x: middleX, y: from.y }, { x: middleX, y: to.y }, to];
+    }
+
+    if (!leavesMemo(memo, from, to, "vertical")) {
+        return [from, { x: to.x, y: from.y }, to];
+    }
+    const middleY = (from.y + to.y) / 2;
+    return [from, { x: from.x, y: middleY }, { x: to.x, y: middleY }, to];
 }

@@ -25,6 +25,7 @@ import { postToHost } from "../../vscode-api";
 import FrameCard from "../cards/FrameCard";
 import ObjectCard from "../cards/ObjectCard";
 import RegionCard from "../cards/RegionCard";
+import MarkdownCard, { type MarkdownEditing } from "../markdown/MarkdownCard";
 import BoardZoomControl from "../viewport/BoardZoomControl";
 import { useBoardPinchZoom } from "../viewport/useBoardPinchZoom";
 import { useBoardScroll } from "../viewport/useBoardScroll";
@@ -43,10 +44,13 @@ type BoardCanvasProps = {
     selectedKey: string | null;
     dirtyKeys: Set<string>;
     focusTarget: FocusTarget | null;
+    markdownEditing: MarkdownEditing | null;
+    showRegions: boolean;
     toolbar: ReactNode;
     onSelect: (key: string | null) => void;
     onOpen: (key: string, alternate: boolean) => void;
     onMoveCards: (updates: Record<string, CardPosition>) => void;
+    onResizeCard: (key: string, rect: CardRect) => void;
 };
 
 type DragState = {
@@ -59,6 +63,7 @@ const boardMargin = 600;
 const minBoardWidth = 2400;
 const minBoardHeight = 1600;
 const viewportSaveDelay = 500;
+const editingCardKey = "editing-card";
 
 function offsetPositions(
     positions: Record<string, CardPosition>,
@@ -97,10 +102,13 @@ export default function BoardCanvas({
     selectedKey,
     dirtyKeys,
     focusTarget,
+    markdownEditing,
+    showRegions,
     toolbar,
     onSelect,
     onOpen,
     onMoveCards,
+    onResizeCard,
 }: BoardCanvasProps) {
     const boardScrollRef = useRef<HTMLDivElement | null>(null);
     const { boardZoom, setBoardZoom } = useBoardZoom(initialViewport?.zoom);
@@ -356,7 +364,7 @@ export default function BoardCanvas({
                         }}
                         onClick={handleBoardClick}
                     >
-                        {canvasRegionKinds.map((region) => {
+                        {showRegions && canvasRegionKinds.map((region) => {
                             const rect = dragState?.sourceKey === regionKeyOf(region)
                                 ? restingRegionRects.get(region)
                                 : liveRegionRects.get(region);
@@ -410,6 +418,36 @@ export default function BoardCanvas({
                             const position = positions[card.key];
                             if (!position) {
                                 return null;
+                            }
+
+                            const markdown = card.object?.markdown;
+                            if (markdownEditing && markdown) {
+                                const editing = card.key === markdownEditing.editingKey;
+                                return (
+                                    <MarkdownCard
+                                        key={editing ? editingCardKey : card.key}
+                                        card={card}
+                                        content={markdown}
+                                        position={position}
+                                        offset={offsetOf(card.key)}
+                                        zoom={boardZoom}
+                                        selected={card.key === selectedKey}
+                                        related={relatedKeys.get(card.key) ?? null}
+                                        dirty={dirtyKeys.has(card.key)}
+                                        editing={editing}
+                                        selectTitle={editing && markdownEditing.selectTitle}
+                                        onSelect={onSelect}
+                                        onOpen={onOpen}
+                                        onStartEdit={markdownEditing.onStartEdit}
+                                        onEditChange={markdownEditing.onEditChange}
+                                        onAttachmentChange={markdownEditing.onAttachmentChange}
+                                        onEndEdit={markdownEditing.onEndEdit}
+                                        onDelete={markdownEditing.onDelete}
+                                        onDragMove={handleCardDragMove}
+                                        onDragEnd={handleCardDragEnd}
+                                        onResize={onResizeCard}
+                                    />
+                                );
                             }
 
                             return (

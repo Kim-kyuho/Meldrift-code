@@ -1,4 +1,5 @@
 import { layoutCardsOf, type LayoutCard } from "../../../shared/canvas-layout";
+import type { FixedCardSize } from "../../../shared/markdown-card-size";
 import {
     exportedKeysOf,
     type CodeExport,
@@ -54,12 +55,16 @@ function missingDepsOf(object: CodeObject, objects: CodeObject[]): string[] {
     return object.effectDeps.names.filter((name) => !names.has(name));
 }
 
-export function buildCanvasCards(model: CodeModel, importers: ImporterLink[]): CanvasCardData[] {
+export function buildCanvasCards(
+    model: CodeModel,
+    importers: ImporterLink[],
+    sizes: Record<string, FixedCardSize>,
+): CanvasCardData[] {
     const objectByKey = new Map(model.objects.map((object) => [object.key, object]));
     const exportByKey = new Map(model.exports.map((item) => [item.key, item]));
     const importerByKey = new Map(importers.map((importer) => [importer.key, importer]));
 
-    return layoutCardsOf(model, importers).map((card) => {
+    return layoutCardsOf(model, importers, sizes).map((card) => {
         const object = objectByKey.get(card.key) ?? null;
 
         return {

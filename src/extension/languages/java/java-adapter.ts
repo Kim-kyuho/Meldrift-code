@@ -6,6 +6,7 @@ import { resolveJavaRelations } from "./java-relations";
 import { prepareJava } from "./java-source";
 
 export const javaAdapter: LanguageAdapter = {
+    canvasKind: "code",
     languageIds: ["java"],
     fileExtensions: [".java"],
     indexInclude: "**/*.java",

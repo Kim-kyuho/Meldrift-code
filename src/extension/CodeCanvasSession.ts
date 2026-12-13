@@ -7,13 +7,34 @@ import {
     importerKeyOf,
     innermostObjectAt,
     sourceObjectOf,
+    type AttachmentContent,
     type CodeModel,
     type CodeObject,
     type ImporterLink,
 } from "../shared/code-objects";
-import { webviewMessageSchema, type HostMessage, type WebviewMessage } from "../shared/protocol";
+import {
+    webviewMessageSchema,
+    type HostMessage,
+    type NewAttachmentKind,
+    type RenamedKey,
+    type WebviewMessage,
+} from "../shared/protocol";
 import { SourceEditor } from "./editor/SourceEditor";
 import { emptyWorkspaceIndex, type LanguageAdapter, type WorkspaceIndex } from "./languages/language-adapter";
+import {
+    attachmentKeyAt,
+    createAttachmentText,
+    createSectionText,
+    deleteObjectText,
+    editAttachmentText,
+    editedSectionKeyOf,
+    editSectionText,
+    moveAttachmentText,
+    reorderSectionsText,
+    sectionKeyAt,
+    type NewAttachment,
+    type TextEdit,
+} from "./languages/markdown/markdown-edits";
 import type { LayoutStore } from "./layout/LayoutStore";
 import { realPathOf, type ImportIndex } from "./links/ImportIndex";
 
@@ -41,7 +62,27 @@ type ImporterSource = {
 
 const changeDelay = 150;
 const rearrangeAction = "Rearrange";
+const deleteAction = "Delete";
+const maxRenameSteps = 20;
+const urlSchemePattern = /^[a-z][a-z0-9+.-]*:/i;
+const allowedImagePattern = /^(?:https:|data:image\/)/i;
+const imageExtensions = ["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "avif"];
 const nodeModulesSegment = `${path.sep}node_modules${path.sep}`;
+
+function decodedPathOf(value: string): string {
+    try {
+        return decodeURIComponent(value);
+    } catch {
+        return value;
+    }
+}
+
+function deleteTargetOf(object: CodeObject): string {
+    if (object.kind !== "memo") {
+        return `this ${object.kind === "mermaid" ? "Mermaid diagram" : object.kind}`;
+    }
+    return object.name ? `the section "${object.name}"` : "the text before the first heading";
+}
 
 export class CodeCanvasSession implements vscode.Disposable {
     private model: CodeModel = emptyCodeModel;
@@ -54,6 +95,8 @@ export class CodeCanvasSession implements vscode.Disposable {
     private pendingFocus: FocusRequest | null = null;
     private selectedKey: string | null = null;
     private changeTimer: NodeJS.Timeout | null = null;
+    private editQueue: Promise<void> = Promise.resolve();
+    private readonly renamedKeys = new Map<string, string | null>();
     private readonly sourceEditor: SourceEditor;
     private readonly disposables: vscode.Disposable[] = [];
 
@@ -70,7 +113,7 @@ export class CodeCanvasSession implements vscode.Disposable {
         this.sourceEditor.start();
         void this.sourceEditor.show();
 
-        if (this.adapter) {
+        if (this.adapter?.canvasKind === "code") {
             this.importIndex = this.services.importIndexFor(this.adapter);
             this.disposables.push(this.importIndex.onDidChange(() => this.handleIndexChange()));
         }
@@ -169,6 +212,9 @@ export class CodeCanvasSession implements vscode.Disposable {
             case "moveObjects":
                 this.services.layoutStore.updatePositions(this.relativePath, message.positions, this.currentKeys());
                 break;
+            case "resizeObjects":
+                this.services.layoutStore.updateSizes(this.relativePath, message.sizes, this.currentKeys());
+                break;
             case "saveViewport":
                 this.services.layoutStore.updateViewport(this.relativePath, message.viewport);
                 break;
@@ -178,6 +224,212 @@ export class CodeCanvasSession implements vscode.Disposable {
             case "rearrangeCanvas":
                 await this.rearrangeCanvas();
                 break;
+            case "editSection":
+                this.enqueueEdit(() => this.editSection(message.key, message.markdown));
+                break;
+            case "editAttachment":
+                this.enqueueEdit(() => this.editAttachment(message.key, message.content));
+                break;
+            case "createSection":
+                this.enqueueEdit(() => this.createSection(message.afterKey));
+                break;
+            case "createAttachment":
+                this.enqueueEdit(() => this.createAttachment(message.afterKey, message.kind));
+                break;
+            case "moveAttachment":
+                this.enqueueEdit(() => this.moveAttachment(message.key, message.toKey));
+                break;
+            case "deleteObject":
+                this.enqueueEdit(() => this.deleteObject(message.key));
+                break;
+            case "reorderSections":
+                this.enqueueEdit(() => this.reorderSections(message.keys));
+                break;
+        }
+    }
+
+    private enqueueEdit(task: () => Promise<void>) {
+        this.editQueue = this.editQueue.then(task).catch((error: unknown) => {
+            console.error("[Meldrift Code] Failed to edit the document", error);
+        });
+    }
+
+    private async applyTextEdit(edit: TextEdit): Promise<boolean> {
+        const range = new vscode.Range(this.document.positionAt(edit.range.start), this.document.positionAt(edit.range.end));
+        const workspaceEdit = new vscode.WorkspaceEdit();
+        workspaceEdit.replace(this.document.uri, range, edit.text);
+        return vscode.workspace.applyEdit(workspaceEdit);
+    }
+
+    private liveKeyOf(key: string): string | null {
+        let current: string | null = key;
+
+        for (let step = 0; current !== null && step < maxRenameSteps; step += 1) {
+            const candidate: string = current;
+            if (this.model.objects.some((object) => object.key === candidate)) {
+                return candidate;
+            }
+            current = this.renamedKeys.get(candidate) ?? null;
+        }
+
+        return null;
+    }
+
+    private async editSection(key: string, markdown: string) {
+        this.refreshModel();
+        const from = this.liveKeyOf(key);
+        const edit = from ? editSectionText(this.modelText, from, markdown) : null;
+        if (!from || !edit || !(await this.applyTextEdit(edit))) {
+            return;
+        }
+
+        this.refreshModel();
+        const to = editedSectionKeyOf(this.modelText, edit);
+        if (to === from) {
+            this.applyDocumentChange(null);
+            return;
+        }
+
+        this.renamedKeys.set(from, to);
+        if (to) {
+            this.renamedKeys.delete(to);
+        }
+        if (this.selectedKey === from) {
+            this.selectedKey = to ?? innermostObjectAt(this.model.objects, edit.range.start)?.key ?? null;
+        }
+
+        this.applyDocumentChange({ from, to });
+        if (!to) {
+            this.post({ type: "focusObject", key: this.selectedKey });
+        }
+    }
+
+    private async editAttachment(key: string, content: AttachmentContent) {
+        this.refreshModel();
+        const liveKey = this.liveKeyOf(key);
+        const edit = liveKey ? editAttachmentText(this.modelText, liveKey, content) : null;
+        if (edit && (await this.applyTextEdit(edit))) {
+            this.applyDocumentChange(null);
+        }
+    }
+
+    private async createSection(afterKey: string | null) {
+        this.refreshModel();
+        const insert = createSectionText(this.modelText, afterKey ? this.liveKeyOf(afterKey) : null);
+        if (!(await this.applyTextEdit(insert.edit))) {
+            return;
+        }
+
+        this.refreshModel();
+        const key = sectionKeyAt(this.modelText, insert.start);
+        this.applyDocumentChange(null);
+        if (key) {
+            await this.selectObject(key, false);
+            this.post({ type: "editObject", key });
+        }
+    }
+
+    private async createAttachment(afterKey: string | null, kind: NewAttachmentKind) {
+        const attachment = kind === "image" ? await this.pickImage() : { kind };
+        if (!attachment) {
+            return;
+        }
+
+        this.refreshModel();
+        const insert = createAttachmentText(this.modelText, afterKey ? this.liveKeyOf(afterKey) : null, attachment);
+        if (!(await this.applyTextEdit(insert.edit))) {
+            return;
+        }
+
+        this.refreshModel();
+        const key = attachmentKeyAt(this.modelText, insert.start);
+        this.applyDocumentChange(null);
+        if (!key) {
+            return;
+        }
+        await this.selectObject(key, false);
+        if (kind === "image") {
+            this.post({ type: "focusObject", key });
+        } else {
+            this.post({ type: "editObject", key });
+        }
+    }
+
+    private async moveAttachment(key: string, toKey: string) {
+        this.refreshModel();
+        const from = this.liveKeyOf(key);
+        const target = this.liveKeyOf(toKey);
+        const insert = from && target ? moveAttachmentText(this.modelText, from, target) : null;
+        if (!from || !insert || !(await this.applyTextEdit(insert.edit))) {
+            return;
+        }
+
+        this.refreshModel();
+        const to = attachmentKeyAt(this.modelText, insert.start);
+        this.renamedKeys.set(from, to);
+        if (to) {
+            this.renamedKeys.delete(to);
+        }
+        if (this.selectedKey === from) {
+            this.selectedKey = to;
+        }
+        this.applyDocumentChange({ from, to });
+    }
+
+    private async pickImage(): Promise<NewAttachment | null> {
+        const documentFolder = path.dirname(this.document.uri.fsPath);
+        const picked = await vscode.window.showOpenDialog({
+            defaultUri: vscode.Uri.file(documentFolder),
+            canSelectMany: false,
+            openLabel: "Add Image",
+            filters: { Images: imageExtensions },
+        });
+        const imagePath = picked?.[0]?.fsPath;
+        if (!imagePath) {
+            return null;
+        }
+
+        return {
+            kind: "image",
+            alt: path.parse(imagePath).name,
+            src: path.relative(documentFolder, imagePath).split(path.sep).join("/"),
+        };
+    }
+
+    private async deleteObject(key: string) {
+        this.refreshModel();
+        const liveKey = this.liveKeyOf(key);
+        const object = this.model.objects.find((candidate) => candidate.key === liveKey);
+        if (!liveKey || !object) {
+            return;
+        }
+
+        const choice = await vscode.window.showWarningMessage(
+            `Delete ${deleteTargetOf(object)}?`,
+            {
+                modal: true,
+                detail: object.kind === "memo"
+                    ? "Its text and attachments are removed from the file. Subsections stay. You can undo it in the text editor."
+                    : "It is removed from the file. You can undo it in the text editor.",
+            },
+            deleteAction,
+        );
+        if (choice !== deleteAction) {
+            return;
+        }
+
+        this.refreshModel();
+        const edit = deleteObjectText(this.modelText, liveKey);
+        if (edit && (await this.applyTextEdit(edit))) {
+            this.applyDocumentChange(null);
+        }
+    }
+
+    private async reorderSections(keys: string[]) {
+        this.refreshModel();
+        const edit = reorderSectionsText(this.modelText, keys.map((key) => this.liveKeyOf(key) ?? key));
+        if (edit && (await this.applyTextEdit(edit))) {
+            this.applyDocumentChange(null);
         }
     }
 
@@ -254,6 +506,7 @@ export class CodeCanvasSession implements vscode.Disposable {
         this.post({
             type: "init",
             languageSupported: this.adapter !== null,
+            canvasKind: this.adapter?.canvasKind ?? "code",
             layout: this.services.layoutStore.read(this.relativePath),
             selectedKey: this.selectedKey,
             ...this.snapshot(),
@@ -297,21 +550,27 @@ export class CodeCanvasSession implements vscode.Disposable {
         if (this.changeTimer) {
             clearTimeout(this.changeTimer);
         }
-        this.changeTimer = setTimeout(() => {
-            this.changeTimer = null;
-            this.refreshModel();
-            this.updateImporterTargets();
-            this.postDocumentChanged();
-            this.postExternalLinks();
-            this.refreshSelection();
-        }, changeDelay);
+        this.changeTimer = setTimeout(() => this.applyDocumentChange(null), changeDelay);
     }
 
-    private postDocumentChanged() {
+    private applyDocumentChange(renamedKey: RenamedKey | null) {
+        if (this.changeTimer) {
+            clearTimeout(this.changeTimer);
+            this.changeTimer = null;
+        }
+
+        this.refreshModel();
+        this.updateImporterTargets();
+        this.postDocumentChanged(renamedKey);
+        this.postExternalLinks();
+        this.refreshSelection();
+    }
+
+    private postDocumentChanged(renamedKey: RenamedKey | null = null) {
         if (!this.ready) {
             return;
         }
-        this.post({ type: "documentChanged", ...this.snapshot() });
+        this.post({ type: "documentChanged", renamedKey, ...this.snapshot() });
     }
 
     private postExternalLinks() {
@@ -353,6 +612,7 @@ export class CodeCanvasSession implements vscode.Disposable {
         try {
             const objects = this.adapter.extractCodeObjects(text, fileName, this.workspaceIndex());
             this.resolveImportTargets(objects, fileName);
+            this.resolveImageUris(objects);
 
             return {
                 objects,
@@ -392,6 +652,30 @@ export class CodeCanvasSession implements vscode.Disposable {
                 return resolvedPath.includes(nodeModulesSegment) || !vscode.workspace.getWorkspaceFolder(uris[index]);
             });
         }
+    }
+
+    private resolveImageUris(objects: CodeObject[]) {
+        for (const object of objects) {
+            if (object.markdown?.type === "image") {
+                object.markdown.uri = this.imageUriOf(object.markdown.src);
+            }
+        }
+    }
+
+    private imageUriOf(src: string): string | null {
+        if (allowedImagePattern.test(src)) {
+            return src;
+        }
+        if (urlSchemePattern.test(src) || src.startsWith("//")) {
+            return null;
+        }
+
+        const filePath = decodedPathOf(src.split(/[?#]/)[0]);
+        const root = vscode.workspace.getWorkspaceFolder(this.document.uri)?.uri;
+        const target = filePath.startsWith("/") && root
+            ? vscode.Uri.joinPath(root, filePath)
+            : vscode.Uri.joinPath(this.document.uri, "..", filePath);
+        return this.panel.webview.asWebviewUri(target).toString();
     }
 
     private rememberSavedBlocks() {

@@ -37,10 +37,13 @@ const extensionOptions = {
 
 const webviewOptions = {
     entryPoints: ["src/webview/main.tsx"],
-    outfile: "dist/webview/webview.js",
+    outdir: "dist/webview",
+    entryNames: "webview",
+    chunkNames: "chunks/[name]-[hash]",
     bundle: true,
+    splitting: true,
     platform: "browser",
-    format: "iife",
+    format: "esm",
     target: "es2022",
     jsx: "automatic",
     sourcemap: true,
@@ -52,6 +55,7 @@ const webviewOptions = {
 };
 
 copyWasmFiles();
+fs.rmSync("dist/webview/chunks", { recursive: true, force: true });
 
 if (watch) {
     const contexts = await Promise.all([

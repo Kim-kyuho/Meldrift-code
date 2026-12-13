@@ -19,6 +19,10 @@ type UseBoardScrollOptions = {
 // 터치 기기이면서 Safari 제스처 이벤트가 있으면 iPadOS(iPhone 포함)의 WebKit이다.
 const usesNativeWheelScroll = () => navigator.maxTouchPoints > 0 && "GestureEvent" in window;
 
+// 선택·편집 중인 카드 안의 wheel은 카드 내용(긴 메모, 표, 다이어그램)이 먼저 스크롤하도록 브라우저에 맡긴다.
+const isInsideActiveCard = (target: EventTarget | null) =>
+    target instanceof Element && Boolean(target.closest("[data-card-active='true'], [data-editing='true']"));
+
 export function useBoardScroll({ boardScrollRef }: UseBoardScrollOptions) {
     const [boardPanning, setBoardPanning] = useState(false);
     const boardPanRef = useRef<BoardPanState | null>(null);
@@ -41,7 +45,7 @@ export function useBoardScroll({ boardScrollRef }: UseBoardScrollOptions) {
         }
 
         return !targetElement.closest(
-            "[data-card-key], [data-frame-handle='true'], [data-region-handle='true'], .board-toolbar, button, input, textarea, a, [contenteditable='true']"
+            "[data-card-key], .card-resize-handles, [data-frame-handle='true'], [data-region-handle='true'], .board-toolbar, button, input, textarea, a, [contenteditable='true']"
         );
     };
 
@@ -136,7 +140,7 @@ export function useBoardScroll({ boardScrollRef }: UseBoardScrollOptions) {
 
         const handleWheel = (event: WheelEvent) => {
             // ctrlKey가 붙은 wheel은 트랙패드 핀치라 useBoardPinchZoom이 줌으로 처리한다.
-            if (event.ctrlKey || event.defaultPrevented) {
+            if (event.ctrlKey || event.defaultPrevented || isInsideActiveCard(event.target)) {
                 return;
             }
             event.preventDefault();

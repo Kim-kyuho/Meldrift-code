@@ -91,6 +91,38 @@ export function BoardClient() {
         ]));
     });
 
+    it("connects frame props to their parameter type", () => {
+        const source = `import type { CardStore } from "./card-store";
+
+type Memo = { id: string };
+
+type LayerProps = {
+    memos: Memo[];
+    store: CardStore;
+};
+
+export function Layer({ memos, store }: LayerProps) {
+    const [open, setOpen] = useState(false);
+    return <div>{open ? memos.length : store.size}</div>;
+}
+
+export function MemoView({ memo, title }: { memo: Memo; title: string }) {
+    const [open, setOpen] = useState(false);
+    return <div>{open ? memo.id : title}</div>;
+}
+`;
+        const relations = relationsOf(source);
+
+        expect(relations).toEqual(expect.arrayContaining([
+            "Layer.props.memos -type-> LayerProps",
+            "Layer.props.store -type-> LayerProps",
+            "MemoView.props.memo -type-> Memo",
+        ]));
+        expect(relations).not.toContain("Layer -type-> LayerProps");
+        expect(relations).not.toContain("MemoView -type-> Memo");
+        expect(relations).not.toContain("MemoView.props.title -type-> Memo");
+    });
+
     it("connects class members through this", () => {
         const source = `export class Store {
     count = 0;

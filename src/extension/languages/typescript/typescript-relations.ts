@@ -1,7 +1,7 @@
 import ts from "typescript";
 import type { CodeObject, CodeRelation, CodeRelationKind, TextRange } from "../../../shared/code-objects";
 import { effectHookNames } from "./typescript-objects";
-import { calleeNameOf, parseTypeScript } from "./typescript-source";
+import { calleeNameOf, parseTypeScript, propertyNameText } from "./typescript-source";
 
 type NameScope = Map<string, CodeObject>;
 
@@ -9,6 +9,11 @@ type RelationScopes = {
     topLevel: NameScope;
     frames: Map<string, NameScope>;
     classMembers: Map<string, NameScope>;
+};
+
+type ParameterTypeOwners = {
+    node: ts.Node;
+    owners: CodeObject[];
 };
 
 const sourceKinds = new Set(["function", "effect", "state", "constant", "entity", "return"]);
@@ -222,6 +227,47 @@ function relationKindOf(node: ts.Identifier, name: string, target: CodeObject): 
     }
 }
 
+function propsWithin(props: CodeObject[], node: ts.Node, sourceFile: ts.SourceFile): CodeObject[] {
+    const start = node.getStart(sourceFile);
+    return props.filter((prop) => prop.range.start >= start && prop.range.end <= node.end);
+}
+
+function bindingPropertyNameOf(element: ts.BindingElement, sourceFile: ts.SourceFile): string | null {
+    if (element.dotDotDotToken) {
+        return null;
+    }
+    if (element.propertyName) {
+        return propertyNameText(element.propertyName, sourceFile);
+    }
+    return ts.isIdentifier(element.name) ? element.name.text : null;
+}
+
+function parameterTypeOwnersOf(
+    parameter: ts.ParameterDeclaration,
+    props: CodeObject[],
+    sourceFile: ts.SourceFile,
+): ParameterTypeOwners[] {
+    const type = parameter.type;
+    const name = parameter.name;
+    const parameterProps = propsWithin(props, name, sourceFile);
+
+    if (!type || parameterProps.length === 0) {
+        return [];
+    }
+
+    if (!ts.isTypeLiteralNode(type) || !ts.isObjectBindingPattern(name)) {
+        return [{ node: type, owners: parameterProps }];
+    }
+
+    return type.members.map((member) => {
+        const memberName = member.name ? propertyNameText(member.name, sourceFile) : null;
+        const element = name.elements.find((candidate) => {
+            return memberName !== null && bindingPropertyNameOf(candidate, sourceFile) === memberName;
+        });
+        return { node: member, owners: element ? propsWithin(props, element, sourceFile) : [] };
+    });
+}
+
 function scopeKeyOf(owner: CodeObject): string | null {
     return owner.kind === "frame" ? owner.key : owner.frameKey;
 }
@@ -265,6 +311,7 @@ export function resolveTypeScriptRelations(text: string, fileName: string, objec
     const frames = objects
         .filter((object) => object.kind === "frame" && object.detail !== "class")
         .sort((left, right) => left.range.start - right.range.start);
+    const props = objects.filter((object) => object.kind === "prop");
     const findOwnerAt = (position: number) => findOwner(owners, position) ?? findOwner(frames, position);
     const localNames = collectLocalNames(sourceFile, findOwnerAt, scopes);
     const depsRanges = new Map<string, TextRange>();
@@ -294,12 +341,12 @@ export function resolveTypeScriptRelations(text: string, fileName: string, objec
         return scopes.topLevel.get(name) ?? null;
     };
 
-    const visitIdentifier = (node: ts.Identifier) => {
-        const position = node.getStart(sourceFile);
-        const owner = findOwnerAt(position);
+    const visitIdentifier = (node: ts.Identifier, owner: CodeObject | null) => {
         if (!owner || isDeclarationName(node)) {
             return;
         }
+
+        const position = node.getStart(sourceFile);
 
         const parent = node.parent;
         let target: CodeObject | null = null;
@@ -334,7 +381,36 @@ export function resolveTypeScriptRelations(text: string, fileName: string, objec
         }
     };
 
+    const visitParameterType = (node: ts.Node, owners: CodeObject[]) => {
+        if (ts.isIdentifier(node)) {
+            for (const owner of owners) {
+                visitIdentifier(node, owner);
+            }
+        }
+
+        ts.forEachChild(node, (child) => visitParameterType(child, owners));
+    };
+
     const visit = (node: ts.Node) => {
+        if (ts.isParameter(node)) {
+            const typeOwners = parameterTypeOwnersOf(node, props, sourceFile);
+            if (typeOwners.length > 0) {
+                for (const typeOwner of typeOwners) {
+                    if (typeOwner.owners.length > 0) {
+                        visitParameterType(typeOwner.node, typeOwner.owners);
+                    } else {
+                        visit(typeOwner.node);
+                    }
+                }
+                ts.forEachChild(node, (child) => {
+                    if (child !== node.type) {
+                        visit(child);
+                    }
+                });
+                return;
+            }
+        }
+
         if (ts.isCallExpression(node)) {
             const hookName = calleeNameOf(node);
             const depsArgument = node.arguments[1];
@@ -350,7 +426,7 @@ export function resolveTypeScriptRelations(text: string, fileName: string, objec
         }
 
         if (ts.isIdentifier(node)) {
-            visitIdentifier(node);
+            visitIdentifier(node, findOwnerAt(node.getStart(sourceFile)));
         }
 
         ts.forEachChild(node, visit);

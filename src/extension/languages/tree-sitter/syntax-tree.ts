@@ -50,6 +50,7 @@ export function addObject(context: ObjectContext, input: ObjectInput): CodeObjec
         effectDeps: null,
         importTarget: input.importTarget ?? null,
         returnItems: null,
+        markdown: null,
     };
 
     context.objects.push(object);

@@ -62,7 +62,7 @@ function helper() {
 `;
 
 describe("cardWidthOf", () => {
-    const card = { kind: "function" as const, badge: "method", label: "handleToggleSelectionMode", rows: [], exported: false };
+    const card = { kind: "function" as const, badge: "method", label: "handleToggleSelectionMode", rows: [], exported: false, size: null };
 
     it("fits the whole label without a width cap", () => {
         const longLabel = `${card.label}AndKeepEveryNameVisibleOnTheCanvas`;
@@ -85,7 +85,7 @@ describe("shortenLabel", () => {
 
         expect(shortened.endsWith(", … }")).toBe(true);
         expect(label.startsWith(shortened.slice(0, -"… }".length))).toBe(true);
-        expect(cardWidthOf({ kind: "state", badge: "useBoardList", label, rows: [], exported: false })).toBeLessThan(420);
+        expect(cardWidthOf({ kind: "state", badge: "useBoardList", label, rows: [], exported: false, size: null })).toBeLessThan(420);
 
         const parameters = `carryReduce0(long[]${",long".repeat(24)})`;
         expect(shortenLabel(parameters).startsWith("carryReduce0(long[],")).toBe(true);

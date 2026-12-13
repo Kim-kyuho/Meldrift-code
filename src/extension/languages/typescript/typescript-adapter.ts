@@ -10,6 +10,7 @@ import { extractTypeScriptObjects } from "./typescript-objects";
 import { resolveTypeScriptRelations } from "./typescript-relations";
 
 export const typeScriptAdapter: LanguageAdapter = {
+    canvasKind: "code",
     languageIds: ["typescript", "typescriptreact", "javascript", "javascriptreact"],
     fileExtensions: [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"],
     indexInclude: "**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",

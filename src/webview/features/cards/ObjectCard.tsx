@@ -45,6 +45,10 @@ const cardColors: Record<LayoutCard["kind"], string> = {
     export: "#ecfdf5",
     importer: "#ffffff",
     return: "#fce7f3",
+    memo: "#fffadc",
+    mermaid: "#ffffff",
+    table: "#ffffff",
+    image: "#ffffff",
 };
 
 const badgeClass = "shrink-0 rounded px-1 text-[10px] leading-4";

@@ -20,6 +20,15 @@ async function preparedAdapterOf(languageId: string): Promise<LanguageAdapter | 
     }
 }
 
+function imageRootsOf(document: vscode.TextDocument, adapter: LanguageAdapter | null): vscode.Uri[] {
+    if (adapter?.canvasKind !== "markdown") {
+        return [];
+    }
+
+    const folders = vscode.workspace.workspaceFolders?.map((folder) => folder.uri) ?? [];
+    return [...folders, vscode.Uri.joinPath(document.uri, "..")];
+}
+
 async function pickUri(uris: vscode.Uri[]): Promise<vscode.Uri | undefined> {
     if (uris.length <= 1) {
         return uris[0];
@@ -49,7 +58,10 @@ export class CodeCanvasEditorProvider implements vscode.CustomTextEditorProvider
 
         panel.webview.options = {
             enableScripts: true,
-            localResourceRoots: [vscode.Uri.joinPath(this.extensionUri, "dist", "webview")],
+            localResourceRoots: [
+                vscode.Uri.joinPath(this.extensionUri, "dist", "webview"),
+                ...imageRootsOf(document, adapter),
+            ],
         };
         panel.webview.html = renderWebviewHtml(panel.webview, this.extensionUri);
 

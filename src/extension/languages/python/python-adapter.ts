@@ -6,6 +6,7 @@ import { resolvePythonRelations } from "./python-relations";
 import { preparePython, resolvePythonModule } from "./python-source";
 
 export const pythonAdapter: LanguageAdapter = {
+    canvasKind: "code",
     languageIds: ["python"],
     fileExtensions: [".py"],
     indexInclude: "**/*.py",

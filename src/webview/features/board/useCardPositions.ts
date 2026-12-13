@@ -22,8 +22,11 @@ export function useCardPositions() {
         setPositions(next);
     }, []);
 
-    const arrangeCards = useCallback((cards: LayoutCard[], carried: Positions) => {
+    const arrangeCards = useCallback((cards: LayoutCard[], carried: Positions, cleared: string[] = []) => {
         const base = { ...positionsRef.current, ...carried };
+        for (const key of cleared) {
+            delete base[key];
+        }
         const added = placeMissingCards(cards, base);
         const changed = { ...carried, ...added };
 

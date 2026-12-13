@@ -72,6 +72,7 @@ function addObject(context: ExtractContext, input: ObjectInput): CodeObject {
         effectDeps: input.effectDeps ?? null,
         importTarget: null,
         returnItems: input.returnItems ?? null,
+        markdown: null,
     };
 
     context.objects.push(object);

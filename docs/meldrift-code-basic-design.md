@@ -1,6 +1,6 @@
 # Meldrift Code 기본설계서 (초안)
 
-- **버전**: Draft 0.7 (2026-12-12 Java·C#·Python 어댑터 구현)
+- **버전**: Draft 0.10 (2026-12-13 마크다운 캔버스: 표·Mermaid 카드 안 편집, 75px 모서리 연결)
 - **작성일**: 2026-12-10
 - **형태**: VS Code 확장 (Custom Editor + Webview)
 - **대상 언어**: TypeScript·JavaScript(React 포함)부터 시작해 Java, C#, Python 순으로 확대
@@ -521,16 +521,20 @@ interface LanguageAdapter {
         "BoardWorkspace.applyContent": { "x": 440, "y": 380 },
         "import:react": { "x": 80, "y": 80 }
     },
-    "viewport": { "zoom": 1, "scrollLeft": 0, "scrollTop": 0 }
+    "viewport": { "zoom": 1, "scrollLeft": 0, "scrollTop": 0 },
+    "sizes": {
+        "section:설치": { "width": 520, "height": 240 }
+    }
 }
 ```
 
 - 프레임 좌표는 저장하지 않는다. 안의 카드 범위에서 계산한다.
+- `sizes`는 사용자가 크기를 바꾼 마크다운 카드만 갖는다([17.4](#174-화면)). 코드 카드는 크기를 바꾸지 않는다. 이 키가 없던 저장값은 빈 `sizes`로 읽는다. 사라진 키를 남기는 규칙은 좌표와 같다. 키가 밀려 다른 카드가 그 키를 받으면(첨부 번호, [17.3](#173-키와-범위)) 웹뷰가 `null`을 보내 그 키의 크기를 지운다.
 
 - 저장 위치는 개인 저장소인 `ExtensionContext.workspaceState`다. 키는 `layout:v2:<워크스페이스 기준 상대 경로>`다. 영역 3분할로 처음 배치가 바뀌어 v2로 올렸고, 이전 좌표는 읽지 않는다. 레포에 파일이 생기지 않고 팀과 공유하지 않는다.
 - 카드 이동이 끝나면 저장한다(500ms 묶음). 코드 파일은 건드리지 않는다.
 - 사라진 키의 좌표는 바로 지우지 않는다. 브랜치를 바꿨다가 돌아왔을 때 자리를 되살리기 위해서다. 지금 없는 키는 파일당 300개까지 남기고 넘으면 오래된 것부터 정리한다.
-- 재정렬([6장](#6-캔버스))을 확인하면 그 파일의 좌표를 모두 지운다(`resetPositions`). 뷰포트는 남긴다.
+- 재정렬([6장](#6-캔버스))을 확인하면 그 파일의 좌표를 모두 지운다(`resetPositions`). 뷰포트와 크기는 남긴다.
 
 ---
 
@@ -544,11 +548,20 @@ interface LanguageAdapter {
 | | `saveViewport` | `viewport` (`zoom`, `scrollLeft`, `scrollTop`) |
 | | `openLink` | `key`, `inEditor` |
 | | `rearrangeCanvas` | 없음. 재정렬 확인을 요청한다 |
-| 호스트 → 웹뷰 | `init` | `languageSupported`, `layout`, `selectedKey` + 스냅숏(`text`, `model`, `dirtyKeys`) |
-| | `documentChanged` | 스냅숏 |
+| | `editSection` | `key`, `markdown`. 마크다운 메모 카드 안 편집([17.5](#175-카드-안-편집)) |
+| | `createSection` | `afterKey`(선택이 없으면 `null`). 새 메모([17.6](#176-새-카드와-삭제)) |
+| | `deleteObject` | `key`. 마크다운 카드 삭제. 확인 모달은 호스트가 띄운다 |
+| | `reorderSections` | `keys`(메모 키 전체의 새 순서, [17.7](#177-순서-변경)) |
+| | `createAttachment` | `afterKey`(선택이 없으면 `null`), `kind`(`table`·`mermaid`·`image`). 새 첨부([17.6](#176-새-카드와-삭제)) |
+| | `editAttachment` | `key`, `content`(표: `columns`·`aligns`·`rows`, Mermaid: `code`). 표·Mermaid 카드 안 편집([17.5](#175-카드-안-편집)) |
+| | `moveAttachment` | `key`(첨부), `toKey`(메모). 75px 모서리 연결로 다른 섹션에 옮김([17.8](#178-75px-모서리-연결)) |
+| | `resizeObjects` | `sizes` (바뀐 카드 크기만, `null`이면 지움, [17.4](#174-화면)) |
+| 호스트 → 웹뷰 | `init` | `languageSupported`, `canvasKind`(`code`·`markdown`), `layout`, `selectedKey` + 스냅숏(`text`, `model`, `dirtyKeys`) |
+| | `documentChanged` | 스냅숏 + `renamedKey`(카드 안 편집으로 키가 바뀌었을 때 `{ from, to }`, 아니면 `null`) |
 | | `externalLinks` | `importers`, `indexing` |
 | | `focusObject` | `key`(선택 해제는 `null`). 소스 편집기의 커서가 옮겨 갔을 때, 다른 캔버스에서 이동해 왔을 때 |
 | | `layoutReset` | 없음. 재정렬을 확인해 저장된 좌표를 지웠다. 웹뷰는 처음 배치로 다시 놓는다 |
+| | `editObject` | `key`. 새로 만든 메모·표·Mermaid를 편집 상태로 연다 |
 
 - 메시지 타입은 이 파일 하나에 둔다. 호스트는 웹뷰에서 받은 메시지를 zod로 검증한다(Meldrift와 같은 검증 방식).
 - 테마 메시지는 없다. VS Code가 웹뷰 `body`에 붙이는 `vscode-light`·`vscode-dark`·`vscode-high-contrast` 클래스와 `--vscode-*` CSS 변수로 맞춘다.
@@ -561,7 +574,7 @@ interface LanguageAdapter {
 ```text
 Meldrift-code/
 ├─ package.json                      확장 매니페스트 (customEditors, commands)
-├─ esbuild.mjs                       번들 2개: extension(Node CJS), webview(브라우저 IIFE)
+├─ esbuild.mjs                       번들 2개: extension(Node CJS), webview(브라우저 ESM, 코드 분할. Mermaid는 `dist/webview/chunks/`에서 필요할 때 읽는다)
 ├─ src/
 │  ├─ extension/
 │  │  ├─ extension.ts                activate, 명령·편집기 등록
@@ -682,6 +695,7 @@ Meldrift 패키지는 배포하지 않는 workspace 패키지라 다른 레포�
 | 최상위 상수·zod 스키마 | 카드로 만든다 (상수 / 엔티티) | [4.1](#41-종류) |
 | 다른 캔버스로 이동 | 새 탭 | [5.2](#52-인터랙션) |
 | Java·C#·Python | 대상 언어에 Python을 더한다. 세 언어 모두 tree-sitter(WASM) 구문 파서로 TS와 같은 카드·관계를 만들고, 언어 서버(DocumentSymbol·Call Hierarchy)는 쓰지 않는다 (2026-12-12) | [9.2](#92-tree-sitter-공통-기반)~[9.5](#95-python) |
+| 마크다운 | `.md` 파일을 캔버스로 연다. 원본은 `.md` 파일, 편집은 옆 VS Code 편집기와 캔버스 카드 양쪽에서 한다. 캔버스에서 새 메모·표·Mermaid·이미지 만들기, 카드 삭제·크기 조절, 순서 변경을 할 수 있고, 순서를 바꾸면 하위 섹션도 함께 옮긴다 (2026-12-13) | [17장](#17-마크다운-캔버스-설계안-2026-12-13) |
 
 ### 15.2 확정 사항에 따라 설계에서 정한 것
 
@@ -705,6 +719,10 @@ Meldrift 패키지는 배포하지 않는 workspace 패키지라 다른 레포�
 - 측정: Meldrift `BoardWorkspace.tsx`에서 카드 157장(export 3장 포함), 분해·export·관계·처음 배치까지 약 23ms, 카드 겹침 0, 영역 겹침 0
 - Java·C#·Python 어댑터(2026-12-12): tree-sitter 공통 기반([9.2](#92-tree-sitter-공통-기반)), 언어별 분해·관계·export·import 해석([9.3](#93-java)~[9.5](#95-python)), C# 타입 선언 색인, `ImportTarget.uris`와 여러 대상 Quick Pick, 매니페스트 언어 추가. 테스트는 언어별 문자열 예제와 `tests/fixtures/python-project`. 실제 소스(JDK `java.base`, Python 3.13 표준 라이브러리, C# MediatR·eShop)로 Node에서 분해·색인을 확인했다([1.1](#11-확인한-것과-추정))
 
+- 마크다운 캔버스 1단계(2026-12-13, [17장](#17-마크다운-캔버스-설계안-2026-12-13)): 분해·키, 카드 표시(메모·Mermaid·표·이미지), 처음 배치, `attach` 관계선, 메모 카드 안 편집, 새 메모, 삭제, 하위 섹션을 함께 옮기는 순서 변경. 글자 바꾸기 계산은 단위 테스트로, 웹뷰는 Chromium 가짜 호스트로 편집·제목 변경(편집기 유지)·새 메모·순서 변경·`Ctrl+D` 삭제 메시지를 확인했다. 실제 `.md` 209개(섹션 1,764, 첨부 561)에서 키 중복·범위 오류 0건, 순서 변경 왕복과 카드마다 삭제 계산이 모두 성공, 파일당 분해 최대 0.5ms
+- 표·Mermaid 카드 안 편집과 75px 모서리 연결(2026-12-13, [17.5](#175-카드-안-편집)·[17.8](#178-75px-모서리-연결)): `editAttachment`·`moveAttachment`, Meldrift 모서리 배치·연결선, 마크다운 카드 좌표·크기 승계 보강, 표를 `@meldrift/table-engine`으로 그림. 글자 바꾸기·모서리 판정·연결선 경로·표 변환·승계는 단위 테스트로 확인했다. 따로 띄운 VS Code에서 확인한 것: 첫 배치(오른쪽 위·오른쪽 아래, 99px 간격)와 화살표 없는 꺾인 연결선, 표 더블클릭 편집(셀 고침·행 추가가 파일에 반영, 정렬 유지, `Esc` 두 번), Mermaid 편집 패널(원문 고침이 파일에 반영, 카드 크기 맞춤, 닫기), 표를 다른 메모 모서리에 놓으면 파일에서 그 섹션으로 옮겨지고 선택·좌표 유지, 영역 밖에 놓으면 파일 그대로, 옆 편집기 `Cmd+Z` 한 번에 되돌아감, 도구줄 새 표가 빈 모서리에 놓이고 바로 편집됨, 다시 연 뒤 좌표·크기 유지. 표 엔진은 Meldrift 레포의 같은 판(0.4.0)을 별칭으로 묶어 확인했다(이 레포에는 아직 설치 전)
+- 마크다운 캔버스 추가(2026-12-13): 새 표·Mermaid·이미지(`createAttachment`), 카드 크기 조절(`resizeObjects`, `CanvasLayout.sizes`), 영역 상자 제거. 넣을 자리·이미지 경로 인코딩·크기 저장은 단위 테스트로 확인했다. 따로 띄운 VS Code(Extension Development Host, 원격 디버깅으로 웹뷰 조작)에서 확인한 것: ESM 웹뷰와 Mermaid 청크 로드, 표·Mermaid·이미지 카드 표시, 메모 카드 안 편집이 옆 편집기에 반영됨, 표·Mermaid·이미지 추가(이미지는 VS Code 간이 파일 창으로 고름)와 추가 뒤 선택, 메모·표·Mermaid·이미지 크기 조절(표 최소 크기, 이미지 그림 비율, Mermaid 다시 맞춤), 다시 연 뒤 크기 유지, 영역 상자 없음
+
 ### 16.2 아직 하지 않음
 
 - 모드 `1` 사각 다중 선택 이동, 프레임 접기, 영역 접기
@@ -715,4 +733,174 @@ Meldrift 패키지는 배포하지 않는 workspace 패키지라 다른 레포�
 - Java·C#·Python 캔버스를 VS Code에서 직접 열어 보지 않았다(카드 표시, 여러 대상 Quick Pick, 색인 감시, 문법 wasm을 `dist/grammars/`에서 불러오는지)
 - C# `global using`·암시적 using, Java 비표준 소스 배치의 import 해석. eShop은 `global using`을 쓰는 파일이 24개라 내부 연결이 적게 잡혔다
 - 구문만으로 구분할 수 없는 이름: C# `OrderStatus = OrderStatus.Submitted`의 오른쪽(타입인지 속성인지)은 속성 `read`로 잇는다
+- 마크다운 캔버스에서 VS Code로 직접 확인하지 않은 것: 삭제 확인 모달, 웹뷰 안 `Cmd+Z`·복사·붙여넣기, macOS 기본 파일 창으로 이미지 고르기, 표 엔진의 열·행 끌기와 셀 범위 선택, Mermaid 그림 위 노드 끌기·이름 고치기
+- 마크다운 2단계([17.1](#171-범위)). 편집 중 글자를 끌어 선택할 때 보드가 따라 스크롤하는 것을 막는 Meldrift 처리(`useBoardScroll`의 `cardEditing`)는 옮기지 않았다
 
+---
+
+## 17. 마크다운 캔버스 (설계안, 2026-12-13)
+
+`.md` 파일을 Meldrift 보드처럼 연다. 섹션은 메모 카드, Mermaid·표·이미지는 첨부 카드가 된다. 원본은 `.md` 파일이고, 고치는 곳은 두 군데다: 옆 VS Code 편집기와 캔버스의 카드. 캔버스에서 새 메모·표·Mermaid·이미지를 만들고, 카드를 지우고, 섹션 순서를 바꾸고, 첨부를 다른 메모 모서리로 옮겨 다른 섹션에 넣을 수 있다. 캔버스에서 한 일은 카드 이동·크기 조절을 빼면 모두 파일 글자를 바꾸는 `WorkspaceEdit`이다. 파일은 저장하지 않고, 되돌리기는 옆 편집기의 `Cmd+Z`다.
+
+### 17.1 범위
+
+| 단계 | 내용 |
+| --- | --- |
+| 1 | 카드 분해와 표시(메모·Mermaid·표·이미지), 소스 편집기 연동, 메모·표·Mermaid 카드 안 편집, 새 메모·표·Mermaid·이미지, 카드 삭제, 카드 크기 조절, 순서 변경, 75px 모서리 연결 |
+| 2 | `.md` 사이 링크를 외부연결 카드로: `[글](./other.md)` → import 카드, 이 파일을 링크하는 `.md` → importer 카드 |
+
+- 쓰지 않는 것: Meldrift의 저장 계층·협업·AI·이미지 업로드, 메모 색.
+
+### 17.2 카드 분해
+
+Meldrift `parseMarkdownToSections`(`board-data/board-markdown-import.ts`) 규칙을 옮긴다. 같은 파일을 Meldrift에서 가져올 때와 같은 카드가 나온다.
+
+| 카드 | 대상 | 소스 범위 |
+| --- | --- | --- |
+| 메모 | ATX 제목(`#`~`######`)부터 다음 제목 앞까지 1장. 첫 제목 앞의 글도 1장 | 섹션 첫 줄부터 마지막 내용 줄 끝까지(뒤의 빈 줄 제외) |
+| Mermaid | 내용이 있는 닫힌 ` ```mermaid ` 블록 | 여는 줄부터 닫는 줄까지 |
+| 표 | GFM 표(머리 줄 + 구분 줄 + 행) | 표 줄 전체 |
+| 이미지 | 앞뒤가 빈 줄(또는 제목·문서 끝)이고 이미지 문법만 있는 줄 | 그 줄 |
+
+- 첨부는 자기 섹션의 메모 카드에 붙는다. 메모 카드에는 첨부를 뺀 글만 보인다. 캔버스에서 첨부를 다른 메모 모서리 75px 안에 놓으면 그 메모 섹션으로 옮긴다([17.8](#178-75px-모서리-연결)).
+- Mermaid가 아닌 코드 블록과 내용 없는 Mermaid 블록은 메모 글에 남는다. Setext 제목(`===` 밑줄)은 제목으로 보지 않는다(Meldrift와 같다).
+- 맨 앞의 YAML front matter(`---`로 시작해 닫는 `---`나 `...`가 있는 것)는 카드로 만들지 않는다. 옆 편집기에서만 고친다.
+- Meldrift 가져오기의 제한(섹션 100개, 메모당 첨부 4개, 2MB, 표 20열·100행)은 두지 않는다.
+- 섹션의 "본문"은 섹션 첫 줄부터 마지막 내용 줄 끝까지, "간격"은 그 뒤의 줄바꿈과 빈 줄이다. 첫 섹션 앞의 front matter와 빈 줄은 어느 섹션에도 넣지 않는다.
+
+### 17.3 키와 범위
+
+- 메모 키는 제목 경로다: `section:설치/macOS`. 첫 제목 앞의 글은 `section:`. 같은 경로가 겹치면 `#2`를 붙인다([4.3](#43-키-규칙)).
+- 첨부 키는 메모 키 뒤에 섹션 안 종류별 순서를 붙인다: `section:설치/mermaid#1`, `…/table#1`, `…/image#1`.
+- 메모의 `range`는 섹션 본문, `nameRange`는 제목 글자(제목이 없으면 첫 줄)다. 제목만 바꾸면 본문 서명이 같으므로 좌표 승계 규칙([4.3](#43-키-규칙))으로 새 키가 좌표를 이어받는다. 첨부 키도 메모 키를 따라 바뀌고 같은 규칙으로 좌표를 이어받는다.
+- 첨부 번호는 섹션 안 순서라, 앞 첨부를 지우거나 다른 섹션으로 옮기거나 사이에 새 첨부를 넣으면 남은 첨부의 키가 바뀐다(`table#2` → `table#1`). 그래서 마크다운 카드는 키가 그대로여도 내용 서명이 바뀌었으면, 내용 서명이 같은 이전 카드의 좌표·크기를 받는다(코드 카드는 지금 규칙 그대로). 내용이 같은 이전 카드가 없으면(그 카드를 고친 것) 자기 좌표를 둔다.
+- `CodeObject.markdown`에 카드 내용을 담는다: 메모는 글(첨부를 뺀 마크다운)과 제목 단계, Mermaid는 원문, 표는 열 이름·정렬·행, 이미지는 대체 글·주소·웹뷰 URI.
+
+### 17.4 화면
+
+- 영역: 그리지 않는다. Internal·Import·Export 영역 상자는 코드 캔버스에만 있다. 가져오기 색인도 만들지 않는다.
+- 처음 배치: 메모를 문서 순서대로 가로로 놓고, 일정 폭을 넘으면 다음 줄로 넘긴다. 첨부는 Meldrift 가져오기(`computeSectionLayout`)처럼 자기 메모 모서리에 놓는다: 1장은 오른쪽 위, 2장은 오른쪽 위·아래, 3장은 오른쪽 위·왼쪽 아래·오른쪽 아래, 4장은 네 모서리. 메모와 24px 띄운다. 아래 모서리 카드는 메모 아래 끝에 맞추되, 같은 쪽 위 카드와 99px(75 + 24) 이상 띄운다(위 카드가 아래 모서리 영역에 걸리지 않게 하는 Meldrift 간격). 5장째부터는 오른쪽 아래 카드 밑에 24px 간격으로 쌓는다.
+- 새로 생긴 카드는 문서에서 바로 앞 카드 근처의 빈자리에 놓는다([6장](#6-캔버스)). 새 첨부는 먼저 자기 메모의 빈 모서리 자리(오른쪽 위 → 오른쪽 아래 → 왼쪽 위 → 왼쪽 아래)를 찾고, 다 차 있으면 이 규칙을 따른다.
+- 크기는 Meldrift와 같다. 메모는 폭 400px, 높이는 Meldrift `estimateMemoCardHeight` 추정값(200~1200px)이고 넘치면 카드 안에서 스크롤한다. Mermaid는 480×360, 표는 Meldrift `fitTableToContent`의 카드 크기(열 너비·행 높이를 내용에 맞추고 표 엔진의 행 선택 칸·도구줄·머리 줄 자리를 더한 크기, 최소 360×128), 이미지는 400×300 칸 안에 비율을 지켜 맞춘다(그림 크기를 읽기 전에 카드 크기를 정해야 해서 칸을 고정한다). 사용자가 바꾼 크기가 있으면 그 크기를 쓴다.
+- 크기 조절: Meldrift와 같이 선택한 카드의 모서리·변을 끌어 바꾼다. 편집 중인 메모도 된다.
+  - 최소 크기: 메모 45×45, Mermaid 180×180, 이미지 48×48. 표는 Meldrift `getTableCardMinWidth`·`getTableCardMinHeight`(폭은 360과 `42 + 열 수 × 80` 중 큰 값, 높이는 모든 행이 보이는 높이).
+  - 이미지는 그림을 읽은 뒤 그림 비율을 지키며 바뀐다(Meldrift와 같다). 읽기 전에는 비율을 고정하지 않는다.
+  - 메모 글이 카드보다 길면 카드 안에서 스크롤한다. 표는 표 엔진이 카드 폭에 맞춘다. Mermaid는 카드에 맞춰 그린다.
+  - 바꾼 크기는 파일이 아니라 좌표와 같은 레이아웃 저장소에 카드 키별로 둔다([10장](#10-좌표-저장-layoutstore)의 `sizes`). 끄는 동안은 웹뷰 안에서만 바꾸고, 놓을 때 `resizeObjects { sizes }`(위·왼쪽 변이면 `moveObjects`도)로 저장한다.
+  - 키가 바뀌면(제목 변경) 좌표 승계와 같은 규칙으로 크기도 새 키로 옮긴다. `Rearrange`는 좌표만 처음 배치로 되돌리고 크기는 둔다.
+- 표시:
+  - 메모: `@meldrift/markdown-engine`의 `compileMarkdown`으로 HTML을 만들어 Meldrift 메모 스타일로 보여준다. 글 속 raw HTML은 글자로 바뀐다(확인함: `<script>`·`<img onerror>`가 이스케이프된다).
+  - Mermaid: `@meldrift/diagram-engine`의 `createDiagramRenderer`. 편집하지 않을 때는 그림을 건드리지 못하게 막는다(`inert`, Meldrift `MermaidCard`와 같다).
+  - 표: `@meldrift/table-engine`의 `createTable`(`markdown: true`, Meldrift `TableGrid`). 편집하지 않을 때는 `editable: false`로 그린다.
+  - 이미지: 상대 경로는 확장이 웹뷰 URI로 바꾼다. `https`·`data` 주소는 그대로 쓴다. 그 밖의 주소는 그리지 않고 주소만 보인다.
+- 관계선: 메모 → 첨부. 새 관계 종류 `attach`로, 회색 점선이다(Meldrift 코너 연결선은 검은 점선이지만 어두운 테마에서 보이지 않는다). 모양은 Meldrift 모서리 연결선이다([17.8](#178-75px-모서리-연결)): 화살표 없이 메모 모서리에서 직각으로 꺾여 카드 변의 중간점으로 들어가고, 카드가 메모와 겹치면 그리지 않는다. 첨부 관계는 선택과 상관없이 늘 그린다. 범례와 `All relations` 버튼은 두지 않는다.
+- 선택해도 다른 카드를 흐리게 하지 않는다(Meldrift와 같다).
+- 색: Meldrift 메모 기본색 `#fffadc`.
+
+### 17.5 카드 안 편집
+
+- **옆 편집기**: 코드와 같다([7장](#7-소스-편집기-연동-sourceeditor)). 카드를 누르면 그 섹션으로 이동·강조하고, 편집기 커서가 있는 카드를 선택한다.
+- **메모**: Meldrift 3단계(`idle → selected → editing`)를 따른다. 메모를 더블클릭하거나 선택한 뒤 `Enter`를 누르면 편집 상태가 된다. `Esc`(편집기가 먼저 쓰지 않은 것)나 바깥 클릭으로 끝낸다.
+  - 편집기는 `markdown-engine`의 `createEditor`다. 처음 내용은 메모 글이고, 바뀔 때마다 `getMarkdown()`으로 마크다운을 얻는다. 서식 도구줄은 두지 않고 엔진 단축키를 쓴다.
+  - 바뀐 내용은 300ms 모아 확장에 보낸다(`editSection`). 확장은 섹션 본문을 "새 글 + 첨부 원문"으로 바꾼다. 첨부가 없으면 본문만 새 글이 된다. 섹션 뒤의 간격은 그대로 둔다.
+  - 첨부가 글 사이에 있던 메모(글 → 표 → 글)를 고치면 그 섹션은 "글 → 첨부" 순서가 되고, 글과 첨부, 첨부와 첨부 사이는 빈 줄 하나가 된다. Meldrift가 보드를 마크다운으로 쓸 때와 같은 순서다.
+  - 파일의 줄 끝이 CRLF면 보내온 글의 줄 끝도 CRLF로 바꾼다.
+  - 글이 비면 보내지 않는다(지우기는 삭제로 한다). 바뀐 결과가 지금 파일과 같아도 쓰지 않는다.
+  - 고친 뒤 확장은 같은 시작 위치의 메모를 다시 찾는다. 제목이 바뀌어 키가 바뀌면 `documentChanged`의 `renamedKey { from, to }`로 알리고, 웹뷰는 같은 메시지 안에서 편집 상태·선택·좌표를 새 키로 옮긴다(편집기를 다시 만들지 않는다). 쓴 글이 한 메모에 다 들어가지 않으면(글 속에 제목을 넣어 섹션이 나뉨) 또는 그 위치에 메모가 없으면(제목을 지워 앞 섹션과 합쳐짐) `to`가 `null`이고 웹뷰는 편집을 끝낸다. 웹뷰가 옛 키로 보낸 편집은 확장이 바뀐 키로 이어 준다.
+  - 편집하는 동안 밖의 변경(옆 편집기 입력)으로 그 카드를 다시 그리지 않는다. 같은 섹션을 양쪽에서 동시에 고치면 섹션 단위로 나중에 쓴 쪽이 남는다. 편집을 끝내면 파일 내용으로 다시 그린다.
+- **표**: 메모와 같이 더블클릭이나 `Enter`로 편집 상태가 되고, 표 엔진을 `editable: true`로 바꾼다(Meldrift `TableGrid`).
+  - 마크다운 표 → 엔진 `TableSource`: 열 id `column-1`…, 행 id `row-1`…, 열 너비·행 높이는 Meldrift `fitTableToContent`로 내용에 맞춘다. 정렬(`:---` 등)은 열 id별로 기억해, 열을 옮겨도 따라가고 새 열은 정렬 없음이다.
+  - 엔진이 알린 표를 300ms 모아 `editAttachment { key, content }`로 보낸다. 확장은 첨부 범위를 새 표 글로 바꾼다. 셀의 `|`는 `\|`, 줄바꿈은 `<br>`(Meldrift `tableSourceToMarkdown`과 같다), 구분 줄은 정렬대로 `---`·`:---`·`---:`·`:---:`, 줄 끝은 파일을 따른다.
+  - 엔진에서 바꾼 열 너비·행 높이는 마크다운에 저장할 곳이 없어 편집을 끝내면 내용 기준으로 다시 계산된다.
+  - `Esc`: 셀 선택이 있으면 셀 선택만 풀고(엔진), 없으면 편집을 끝낸다(Meldrift와 같다). 편집 중에는 카드 삭제 단축키를 쓰지 않는다.
+- **Mermaid**: 더블클릭이나 `Enter`로 편집 상태가 된다. Meldrift `useMermaidDiagram`·`MermaidEditorPanel`을 옮긴다.
+  - 카드 안 그림에서 노드를 끌어 배치를 바꾸거나 고칠 수 있고(엔진 렌더러), 캔버스 오른쪽 위에 `Mermaid Editor` 패널(엔진 `createDiagramEditor`의 원문 편집기 + 도형 팔레트)이 열린다. 패널의 닫기, 패널 안 `Esc`(자동 완성이 먼저 쓰지 않은 것), 카드의 `Esc`, 바깥 클릭으로 끝낸다.
+  - 원문이 바뀌면 300ms 모아 `editAttachment { key, content }`로 보낸다. 확장은 펜스의 여는 줄·닫는 줄은 그대로 두고 그 사이 줄만 바꾼다(펜스 문자와 길이 유지). 원문이 비면 쓰지 않는다(지우기는 삭제로 한다).
+  - 편집 중에는 그림에 맞춰 카드 크기를 바꾼다(Meldrift `fitDiagramBounds`, 최소 180). 바뀐 크기·좌표는 크기 조절과 같이 저장한다.
+  - 엔진 원문 편집기의 자동 완성 위치를 패널 아래로 묶는 Meldrift 설정(CodeMirror `tooltips`)은 옮기지 않는다(CodeMirror를 직접 의존성으로 두지 않기 위해).
+- 표·Mermaid도 편집하는 동안 밖의 변경으로 그 카드를 다시 그리지 않는다(메모와 같다).
+- **이미지**: 더블클릭하면 옆 편집기의 그 줄로 포커스를 옮긴다.
+- 확장은 편집 메시지(`editSection`·`editAttachment`·`createSection`·`createAttachment`·`moveAttachment`·`deleteObject`·`reorderSections`)를 받은 순서대로 하나씩 처리한다.
+
+### 17.6 새 카드와 삭제
+
+- **새 메모**: 도구줄 `New memo`. 제목 `New memo`인 섹션을 만들고, 그 카드를 편집 상태로 열어 제목 글자를 선택해 둔다.
+  - 메모(또는 그 첨부)를 선택했으면 그 메모의 하위 섹션들 뒤에 같은 단계 제목으로 넣는다. 첫 제목 앞의 글을 선택했으면 그 글 바로 뒤에 넣는다.
+  - 선택이 없으면 파일 끝에 넣는다. 제목 단계는 문서에서 가장 높은 단계(없으면 `#`)다.
+  - 앞 섹션과는 빈 줄 하나로 띄운다.
+  - 확장은 만든 뒤 `documentChanged`를 먼저 보내고 `editObject { key }`로 편집을 시작하게 한다. 카드 자리는 처음 배치 규칙의 "새로 생긴 카드"와 같다.
+- **새 표·Mermaid·이미지**: 도구줄 `Table`·`Mermaid`·`Image`. 메시지는 `createAttachment { afterKey, kind }`(`kind`: `table`·`mermaid`·`image`).
+  - 넣는 곳: 메모를 선택했으면 그 섹션 본문 끝(첨부 뒤, 하위 섹션 앞), 첨부를 선택했으면 그 첨부 바로 뒤, 선택이 없으면 마지막 섹션 본문 끝(섹션이 없으면 파일 끝). 앞 내용과는 빈 줄 하나로 띄운다. 그래서 새 카드는 그 섹션 메모의 첨부가 된다.
+  - 내용은 Meldrift 새 카드와 같다. 표는 머리 줄 `Column 1`·`Column 2`와 빈 행 2개, Mermaid는 `flowchart LR` / `A["Start"] --> B["Mermaid Card"]`.
+  - 이미지: 확장이 파일 고르기 창(문서 폴더에서 시작, 그림 확장자만)을 띄우고, 고른 파일의 문서 기준 상대 경로로 `![파일 이름](경로)`를 넣는다. 경로 구분자는 `/`, 공백·괄호·`%`·`<`·`>`는 퍼센트 인코딩한다. 고르지 않으면 아무것도 하지 않는다. 워크스페이스 폴더와 문서 폴더 밖의 그림은 링크는 들어가지만 웹뷰가 읽을 수 없어 캔버스에 보이지 않는다.
+  - 만든 뒤 `documentChanged`를 먼저 보내고 새 카드를 선택한다(`focusObject`). 표·Mermaid는 `editObject { key }`로 바로 카드 안 편집을 연다. 이미지는 선택만 한다.
+- **삭제**: 선택한 카드 1장을 지운다. 도구줄 `Delete` 또는 Meldrift와 같은 단축키(macOS `Ctrl+D`, 그 밖의 OS `Delete`). 확장이 확인 모달을 띄운다(재정렬과 같다).
+  - 메모: 그 섹션(본문과 첨부)만 지운다. 하위 섹션은 남아 앞 섹션 아래로 들어간다. 섹션 뒤의 간격도 함께 지우고, 마지막 섹션이면 앞 섹션 뒤의 간격을 지워 파일 끝 줄바꿈 상태를 지킨다.
+  - 첨부: 그 줄들을 지운다. 앞뒤가 모두 빈 줄이면 빈 줄 하나를 함께 지운다.
+
+### 17.7 순서 변경
+
+- 도구줄 `Order` 버튼으로 Meldrift `MemoReorderPanel`(Memo Order)을 옮겨 연다. 목록은 문서 순서의 메모 카드다. 제목(없으면 글 앞부분)을 제목 단계만큼 들여 쓴다. 줄을 누르면 그 카드로 이동·선택한다.
+- **하위 섹션은 함께 옮긴다.** 줄을 끌면 그 섹션과 바로 뒤의 더 낮은 단계 섹션들(다음 같은 단계 이상 제목 앞까지)이 한 덩어리로 움직인다. 놓을 자리는 덩어리 밖의 줄 사이다. 제목 단계는 바꾸지 않는다.
+- 첫 제목 앞의 글은 맨 위에 고정한다. 제목이 없어 다른 곳에 놓으면 앞 섹션에 합쳐지기 때문이다.
+- 놓으면 `reorderSections { keys }`로 메모 키 전체의 새 순서를 보낸다. 확장은 지금 메모 키와 같은 집합인지 확인하고, 다르면(그 사이 파일이 바뀜) 무시한다.
+- 파일 쓰기: 섹션 본문만 새 순서로 옮기고, 섹션 사이의 간격은 제자리에 둔다. 그래서 빈 줄 모양과 파일 끝 줄바꿈 상태가 바뀌지 않는다. 바뀐 첫 섹션부터 마지막 섹션까지를 `WorkspaceEdit` 한 번으로 바꾼다(되돌리기 1번).
+- 첨부는 섹션 본문에 들어 있으므로 함께 움직인다. 키가 그대로라 캔버스 좌표는 바뀌지 않는다.
+- 캔버스에서 카드를 끌어 옮기면 좌표만 바뀌고 파일 순서는 바뀌지 않는다(Meldrift와 같다).
+
+### 17.8 75px 모서리 연결
+
+Meldrift 규칙(`@meldrift/core/cards`의 `cornerLinkRadius` 75): 메모의 네 모서리를 중심으로 반지름 75px 원과 카드 사각형이 닿으면(모서리와 사각형 사이 최단 거리 ≤ 75, `isCardWithinCornerRadius`) 그 모서리 영역 안이다. 메모와 겹쳐 놓아도 된다. 마크다운 캔버스에서는 첨부 소속이 파일 위치로 정해지므로, 놓는 자리로 파일을 바꾼다(2026-12-13 사용자 결정).
+
+- 판단하는 때: 첨부 카드(표·Mermaid·이미지) 1장을 끌어 놓았을 때만. 메모를 끌어 다른 메모의 첨부 가까이 놓는 것, 처음 배치, 크기 조절로는 소속을 바꾸지 않는다(Meldrift는 늘 자리로 정하지만, 여기서 파일을 바꾸는 것은 첨부를 놓을 때뿐이다).
+- 놓은 자리가 지금 메모의 모서리 영역 안이면 아무것도 바꾸지 않는다.
+- 다른 메모의 모서리 영역 안이면 그 첨부 원문을 그 메모 섹션 본문 끝(그 섹션 첨부 뒤, 하위 섹션 앞)으로 옮긴다. 후보 메모가 여럿이면 카드에 가장 가까운 모서리의 메모, 거리가 같으면 문서 순서가 앞인 메모다.
+  - 원래 자리는 첨부 삭제와 같은 규칙으로 지우고, 새 자리는 새 첨부와 같은 규칙(빈 줄 하나)으로 넣는다. 두 곳을 `WorkspaceEdit` 한 번으로 바꿔 되돌리기 한 번에 돌아간다.
+  - 메시지는 `moveAttachment { key, toKey }`(`toKey`는 메모 키). 확장은 옮긴 뒤 `documentChanged`의 `renamedKey { from, to }`로 새 키를 알려 선택을 잇는다. 카드 좌표는 놓은 자리 그대로다(좌표 승계).
+- 어느 메모의 모서리 영역에도 없으면 파일은 그대로 두고(원래 섹션 유지), 카드는 놓은 자리에 둔다. 연결선은 원래 메모에서 계속 그린다.
+- Meldrift는 모서리마다 맨 앞 카드 1장만 붙지만(메모당 4장), 여기서는 장수를 제한하지 않는다. 파일의 한 섹션에 첨부가 여러 개 있을 수 있기 때문이다.
+- 연결선(`attach`)은 첨부의 메모 모서리 중 카드에 가장 가까운 모서리에서 출발한다. 카드 쪽 끝점과 꺾는 규칙은 Meldrift `getCardCornerAnchor`·`getCornerLinkPath`와 같다. 75px 밖에 있어도 같은 규칙으로 그린다.
+- 웹뷰 `src/webview/features/markdown/corner-links.ts`에 모서리 영역 판정과 후보 메모 고르기를 둔다(Meldrift `cards.ts`에서 복사). 연결선 경로는 `relation-path.ts`에 둔다.
+
+### 17.9 구조
+
+- 언어 어댑터 `markdownAdapter`(`src/extension/languages/markdown/`)를 더한다. `languageIds: ["markdown"]`, `fileExtensions: [".md"]`. 분해는 `extractCodeObjects`, 메모 → 첨부 관계는 `resolveLocalRelations`. import·export는 2단계 전까지 빈 목록이다.
+  - `markdown-sections.ts`: 오프셋 범위가 있는 섹션 분해와 키.
+  - `markdown-objects.ts`: 섹션 → 카드·관계.
+  - `markdown-edits.ts`: 편집·새 메모·새 첨부·삭제·순서 변경을 글자 바꾸기(`{ range, text }`)로 계산한다. 지금 파일 글자만 보고 계산하므로 단위 테스트로 확인한다.
+- `LanguageAdapter.canvasKind: "code" | "markdown"`. 웹뷰는 `init`의 `canvasKind`로 도구줄과 카드를 고른다.
+- 모델(`code-objects.ts`):
+  - `CodeObjectKind`에 `memo`·`mermaid`·`table`·`image`를 더한다.
+  - `CodeRelationKind`에 `attach`를 더한다.
+  - `CodeObject`에 `markdown: MarkdownContent | null`을 더한다.
+- 배치(`canvas-layout.ts`): `LayoutCard.size`가 있으면 그 크기를 쓴다(마크다운 카드: 사용자가 바꾼 크기, 없으면 계산한 크기). 처음 배치에서 메모와 뒤따르는 첨부를 한 덩어리로 놓는다.
+- 메시지([11장](#11-메시지-프로토콜-srcsharedprotocolts)):
+  - 웹뷰 → 확장: `editSection { key, markdown }`, `editAttachment { key, content }`, `createSection { afterKey }`, `createAttachment { afterKey, kind }`, `moveAttachment { key, toKey }`, `deleteObject { key }`, `reorderSections { keys }`, `resizeObjects { sizes }`.
+  - 확장 → 웹뷰: `documentChanged`에 `renamedKey`, `editObject { key }`.
+  - 이미지의 웹뷰 URI는 확장이 모델을 만들 때 넣는다.
+- 웹뷰: 허브 `CodeWorkspace`가 편집 상태를 갖는다. 카드 크기는 `useCardSizes`가 갖는다(`useCardPositions`와 같은 모양). `BoardCanvas`가 카드 종류에 따라 `ObjectCard` 또는 `MarkdownCard`를 그리고, 마크다운 캔버스에서는 영역 상자를 그리지 않는다. 마크다운 파일은 `src/webview/features/markdown/`에 둔다(`MarkdownCard`·`MemoEditor`·`MermaidDiagram`·`useMermaidDiagram`·`MermaidEditorPanel`·`TableGrid`·`table-source`·`corner-links`·`SectionOrderPanel`·`useSectionReorder`).
+- 웹뷰 보안 정책: `img-src`에 `https:`를 더하고, 상대 경로 이미지를 위해 `localResourceRoots`에 워크스페이스 폴더와 문서 폴더를 더한다.
+- `package.json`: 사용자 지정 편집기 선택자에 `*.md`, 열기 명령 조건에 `markdown`을 더한다. 의존성은 npm 공개 패키지 `@meldrift/markdown-engine`·`@meldrift/diagram-engine`·`@meldrift/table-engine`이다. 엔진 CSS는 `styles.css`에서 가져온다.
+- Meldrift에서 복사([12.1](#121-meldrift-코드-재사용)):
+  - `parseMarkdownToSections`와 표 파싱. 줄 대신 문서 오프셋 범위를 내도록 고친다.
+  - `estimateMemoCardHeight`, `fitTableToContent`의 열 너비·행 높이 계산.
+  - `MemoEditor`의 편집기 생성·커서 부분, `MemoCard`의 표시 부분, `MemoReorderPanel`·`useMemoReorder`, `useMermaidDiagram`·`MermaidEditorPanel`·`mermaid-layout`, `TableGrid`(터치 셀 선택 보완은 빼고), `table-fit`(`fitTableToContent`), `table-layout`(표 카드 최소 크기), `cards.ts`의 모서리 연결 함수.
+  - 메모 CSS(`.memo-editor-content`).
+
+### 17.10 구현 순서 (1단계)
+
+1. 분해·키·범위, 글자 바꾸기 계산과 단위 테스트
+2. 표시 카드, 처음 배치, `attach` 관계선
+3. 카드 안 편집(`editSection`, `renamedKey`)
+4. 새 메모·삭제(`createSection`, `deleteObject`, `editObject`)
+5. 순서 변경(`reorderSections`)
+6. 실제 `.md`로 확인: Meldrift·Meldrift-docs 문서, Chromium 가짜 호스트로 편집·순서 변경 메시지
+7. 새 표·Mermaid·이미지(`createAttachment`), 카드 크기 조절(`resizeObjects`, `CanvasLayout.sizes`), 영역 상자 제거
+8. 표·Mermaid 카드 안 편집(`editAttachment`), 75px 모서리 연결(`moveAttachment`, 모서리 배치·연결선), 마크다운 카드 좌표 승계 보강
+
+### 17.11 위험
+
+- `getMarkdown()`은 굵게·기울임 등 글자 서식의 문법(`__굵게__`)은 지키지만, 목록 기호 `*`는 `-`로 바꾼다(Chromium에서 확인함). 그 밖의 정리(빈 줄 등)는 확인 전이다. 고친 섹션만 다시 쓰므로 영향은 그 섹션에 그친다.
+- 카드와 옆 편집기에서 같은 섹션을 동시에 고치면 섹션 단위로 나중 쪽이 남는다.
+- 표·Mermaid를 카드에서 고치는 동안 옆 편집기에서 같은 섹션의 앞쪽에 같은 종류 첨부를 넣거나 지우면 첨부 번호가 밀려, 아직 보내지 않은 300ms 안의 고침이 다른 첨부에 쓰일 수 있다(추정, 확인 안 함). 확장은 카드가 보낸 옛 키를 이름이 바뀐 경우만 이어 주기 때문이다.
+- Mermaid(`mermaid` 패키지와 zenuml·elkjs)는 한 번들로 묶으면 웹뷰 번들이 313KB에서 8.9MB가 된다. 그래서 웹뷰를 ESM 코드 분할로 빌드하고 `MermaidDiagram`을 `React.lazy`로 읽는다. 첫 번들은 400KB이고, Mermaid는 Mermaid 카드를 그릴 때만 읽는다. 모듈 스크립트와 청크를 읽도록 웹뷰 보안 정책의 `script-src`에 `cspSource`를 더했다. VS Code 웹뷰에서 모듈 스크립트와 Mermaid 청크 동적 import가 동작하는 것을 확인했다(2026-12-13).

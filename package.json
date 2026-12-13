@@ -1,7 +1,7 @@
 {
     "name": "meldrift-code",
     "displayName": "Meldrift Code",
-    "description": "Open a TypeScript, JavaScript, Java, C# or Python file as a Meldrift canvas: functions, state and entities become cards, and the VS Code editor beside it follows the selected card.",
+    "description": "Open a TypeScript, JavaScript, Java, C#, Python or Markdown file as a Meldrift canvas: functions, state, entities and Markdown sections become cards, and the VS Code editor beside it follows the selected card.",
     "version": "1.0.0",
     "private": true,
     "publisher": "meldrift",
@@ -56,6 +56,9 @@
                     },
                     {
                         "filenamePattern": "*.py"
+                    },
+                    {
+                        "filenamePattern": "*.md"
                     }
                 ],
                 "priority": "option"
@@ -73,14 +76,14 @@
             "editor/title": [
                 {
                     "command": "meldriftCode.openCanvas",
-                    "when": "resourceLangId =~ /^(typescript|typescriptreact|javascript|javascriptreact|java|csharp|python)$/ && activeCustomEditorId != meldriftCode.canvas",
+                    "when": "resourceLangId =~ /^(typescript|typescriptreact|javascript|javascriptreact|java|csharp|python|markdown)$/ && activeCustomEditorId != meldriftCode.canvas",
                     "group": "navigation"
                 }
             ],
             "explorer/context": [
                 {
                     "command": "meldriftCode.openCanvas",
-                    "when": "resourceExtname =~ /^\\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|java|cs|py)$/",
+                    "when": "resourceExtname =~ /^\\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|java|cs|py|md)$/",
                     "group": "navigation"
                 }
             ]
@@ -96,6 +99,9 @@
     },
     "dependencies": {
         "@lezer/highlight": "^1.2.5",
+        "@meldrift/diagram-engine": "^0.2.2",
+        "@meldrift/markdown-engine": "^0.5.0",
+        "@meldrift/table-engine": "^0.4.0",
         "lucide-react": "^1.82.0",
         "react": "19.3.1",
         "react-dom": "19.3.1",

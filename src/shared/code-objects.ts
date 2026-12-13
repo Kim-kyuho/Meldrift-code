@@ -12,7 +12,11 @@ export type CodeObjectKind =
     | "constant"
     | "entity"
     | "import"
-    | "return";
+    | "return"
+    | "memo"
+    | "mermaid"
+    | "table"
+    | "image";
 
 export type EffectDeps =
     | { type: "list"; names: string[] }
@@ -26,6 +30,16 @@ export type ImportTarget = {
     external: boolean;
 };
 
+export type MarkdownTableAlign = "left" | "center" | "right" | null;
+
+export type MarkdownContent =
+    | { type: "memo"; text: string; level: number | null }
+    | { type: "mermaid"; code: string }
+    | { type: "table"; columns: string[]; aligns: MarkdownTableAlign[]; rows: string[][] }
+    | { type: "image"; alt: string; src: string; uri: string | null };
+
+export type AttachmentContent = Extract<MarkdownContent, { type: "table" | "mermaid" }>;
+
 export type CodeObject = {
     key: string;
     kind: CodeObjectKind;
@@ -38,6 +52,7 @@ export type CodeObject = {
     effectDeps: EffectDeps | null;
     importTarget: ImportTarget | null;
     returnItems: string[] | null;
+    markdown: MarkdownContent | null;
 };
 
 export type CodeExport = {
@@ -48,7 +63,7 @@ export type CodeExport = {
     targetKey: string | null;
 };
 
-export type CodeRelationKind = "call" | "read" | "write" | "type" | "import" | "trigger" | "export";
+export type CodeRelationKind = "call" | "read" | "write" | "type" | "import" | "trigger" | "export" | "attach";
 
 export type CodeRelation = {
     from: string;
@@ -61,6 +76,8 @@ export type CodeModel = {
     exports: CodeExport[];
     relations: CodeRelation[];
 };
+
+export type CanvasKind = "code" | "markdown";
 
 export type ImporterLink = {
     key: string;

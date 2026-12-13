@@ -19,7 +19,7 @@ const legendItems: { kind: CodeRelationKind; label: string }[] = [
     { kind: "export", label: "export" },
 ];
 
-const buttonClass =
+export const toolbarButtonClass =
     "inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-toolbar px-2.5 text-xs text-editor-foreground shadow-sm transition hover:bg-hover";
 
 export default function CanvasToolbar({
@@ -33,7 +33,7 @@ export default function CanvasToolbar({
             <div className="board-toolbar absolute left-3 top-3 z-30 flex select-none flex-wrap items-center gap-2">
                 <button
                     type="button"
-                    className={`${buttonClass} ${showAllRelations ? "border-sky-500 text-sky-500" : ""}`}
+                    className={`${toolbarButtonClass} ${showAllRelations ? "border-sky-500 text-sky-500" : ""}`}
                     aria-pressed={showAllRelations}
                     onClick={onToggleRelations}
                     title="Show relations of every card"
@@ -43,7 +43,7 @@ export default function CanvasToolbar({
                 </button>
                 <button
                     type="button"
-                    className={buttonClass}
+                    className={toolbarButtonClass}
                     onClick={onRearrange}
                     title="Place every card in the default layout"
                 >

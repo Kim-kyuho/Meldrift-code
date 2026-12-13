@@ -7,6 +7,7 @@ import {
     type CodeObjectKind,
     type ImporterLink,
 } from "./code-objects";
+import { markdownCardSizeOf, type FixedCardSize } from "./markdown-card-size";
 
 export type CardPosition = {
     x: number;
@@ -27,11 +28,14 @@ export type ViewportState = {
 export type CanvasLayout = {
     positions: Record<string, CardPosition>;
     viewport: ViewportState | null;
+    sizes: Record<string, FixedCardSize>;
 };
 
 export type LayoutCardKind = CodeObjectKind | "export" | "importer";
 
 export type CanvasRegionKind = "import" | "internal" | "export";
+
+export type CornerSlot = "TL" | "TR" | "BL" | "BR";
 
 export type LayoutCard = {
     key: string;
@@ -41,13 +45,15 @@ export type LayoutCard = {
     rows: string[];
     exported: boolean;
     frameKey: string | null;
+    size: FixedCardSize | null;
 };
 
-type CardSize = Pick<LayoutCard, "kind" | "badge" | "label" | "rows" | "exported">;
+type CardSize = Pick<LayoutCard, "kind" | "badge" | "label" | "rows" | "exported" | "size">;
 
 export const emptyCanvasLayout: CanvasLayout = {
     positions: {},
     viewport: null,
+    sizes: {},
 };
 
 export const cardHeight = 32;
@@ -61,6 +67,9 @@ export const canvasRegionKinds: CanvasRegionKind[] = ["import", "internal", "exp
 const canvasMargin = 80;
 const cardGap = 16;
 const columnGap = 160;
+const attachmentGap = 24;
+export const cornerLinkRadius = 75;
+const stackedAttachmentGap = cornerLinkRadius + attachmentGap;
 const regionGap = 120;
 const regionStep = regionGap + regionPadding * 2;
 const mainAreaWidth = 1600;
@@ -133,6 +142,10 @@ export function regionOf(kind: LayoutCardKind): CanvasRegionKind {
     return "internal";
 }
 
+export function isMarkdownAttachmentKind(kind: LayoutCardKind): boolean {
+    return kind === "mermaid" || kind === "table" || kind === "image";
+}
+
 function isColumnKind(kind: LayoutCardKind): boolean {
     return kind === "import" || kind === "export" || kind === "importer";
 }
@@ -193,6 +206,10 @@ export function shortenLabel(label: string): string {
 }
 
 export function cardWidthOf(card: CardSize): number {
+    if (card.size) {
+        return card.size.width;
+    }
+
     let headerWidth = textWidthOf(shortenLabel(card.label), labelFontSize);
 
     if (card.badge) {
@@ -210,14 +227,21 @@ export function cardWidthOf(card: CardSize): number {
     return Math.max(minCardWidth, width);
 }
 
-export function cardHeightOf(card: Pick<LayoutCard, "rows">): number {
+export function cardHeightOf(card: Pick<LayoutCard, "rows" | "size">): number {
+    if (card.size) {
+        return card.size.height;
+    }
     if (card.rows.length === 0) {
         return cardHeight;
     }
     return cardHeight + card.rows.length * cardRowHeight + cardRowsPadding;
 }
 
-export function layoutCardsOf(model: CodeModel, importers: ImporterLink[]): LayoutCard[] {
+export function layoutCardsOf(
+    model: CodeModel,
+    importers: ImporterLink[],
+    sizes: Record<string, FixedCardSize> = {},
+): LayoutCard[] {
     const exportedKeys = exportedKeysOf(model);
     const cards: LayoutCard[] = model.objects
         .filter((object) => object.kind !== "frame")
@@ -229,6 +253,7 @@ export function layoutCardsOf(model: CodeModel, importers: ImporterLink[]): Layo
             rows: cardRowsOf(object),
             exported: object.kind !== "import" && exportedKeys.has(object.key),
             frameKey: object.frameKey,
+            size: object.markdown ? markdownCardSizeOf(object.markdown, sizes[object.key] ?? null) : null,
         }));
 
     for (const item of model.exports) {
@@ -240,6 +265,7 @@ export function layoutCardsOf(model: CodeModel, importers: ImporterLink[]): Layo
             rows: [],
             exported: false,
             frameKey: null,
+            size: null,
         });
     }
 
@@ -252,6 +278,7 @@ export function layoutCardsOf(model: CodeModel, importers: ImporterLink[]): Layo
             rows: [],
             exported: false,
             frameKey: null,
+            size: null,
         });
     }
 
@@ -410,7 +437,7 @@ function placeInRows(cards: LayoutCard[], left: number, top: number, maxWidth: n
     };
 }
 
-function placeInColumn(cards: LayoutCard[], left: number, top: number): RowPlacement {
+function placeInColumn(cards: LayoutCard[], left: number, top: number, gap = cardGap / 2): RowPlacement {
     const positions: Record<string, CardPosition> = {};
     let width = 0;
     let y = top;
@@ -418,13 +445,13 @@ function placeInColumn(cards: LayoutCard[], left: number, top: number): RowPlace
     for (const card of cards) {
         positions[card.key] = { x: left, y };
         width = Math.max(width, cardWidthOf(card));
-        y += cardHeightOf(card) + cardGap / 2;
+        y += cardHeightOf(card) + gap;
     }
 
     return {
         positions,
         width,
-        height: cards.length > 0 ? y - cardGap / 2 - top : 0,
+        height: cards.length > 0 ? y - gap - top : 0,
     };
 }
 
@@ -460,6 +487,88 @@ type FlowBlock = {
     place: (left: number, top: number) => Record<string, CardPosition>;
 };
 
+// 마크다운 첨부 카드는 카드 목록에서 자기 메모 카드 바로 뒤에 온다.
+function attachmentsAfter(cards: LayoutCard[], memoIndex: number): LayoutCard[] {
+    const attachments: LayoutCard[] = [];
+
+    for (let index = memoIndex + 1; index < cards.length && isMarkdownAttachmentKind(cards[index].kind); index += 1) {
+        attachments.push(cards[index]);
+    }
+
+    return attachments;
+}
+
+// Meldrift 마크다운 가져오기(computeSectionLayout)와 같은 모서리 자리.
+const initialCornerSlots: CornerSlot[][] = [
+    [],
+    ["TR"],
+    ["TR", "BR"],
+    ["TR", "BL", "BR"],
+    ["TL", "TR", "BL", "BR"],
+];
+const newAttachmentSlots: CornerSlot[] = ["TR", "BR", "TL", "BL"];
+
+type BlockPlacement = {
+    card: LayoutCard;
+    x: number;
+    y: number;
+};
+
+function memoBlockOf(memo: LayoutCard, attachments: LayoutCard[]): FlowBlock {
+    const slots = initialCornerSlots[Math.min(attachments.length, 4)];
+    const stacked = attachments.slice(slots.length);
+    const cardAt = (slot: CornerSlot): LayoutCard | null => {
+        const index = slots.indexOf(slot);
+        return index >= 0 ? attachments[index] : null;
+    };
+    const topLeft = cardAt("TL");
+    const topRight = cardAt("TR");
+    const bottomLeft = cardAt("BL");
+    const bottomRight = cardAt("BR");
+
+    let bottomTop = cardHeightOf(memo);
+    if (topRight && bottomRight) {
+        bottomTop = Math.max(bottomTop, cardHeightOf(topRight) + stackedAttachmentGap);
+    }
+    if (topLeft && bottomLeft) {
+        bottomTop = Math.max(bottomTop, cardHeightOf(topLeft) + stackedAttachmentGap);
+    }
+
+    const leftCards = [topLeft, bottomLeft].filter((card): card is LayoutCard => card !== null);
+    const leftWidth = Math.max(0, ...leftCards.map(cardWidthOf));
+    const memoLeft = leftWidth > 0 ? leftWidth + attachmentGap : 0;
+    const rightLeft = memoLeft + cardWidthOf(memo) + attachmentGap;
+    const leftOf = (card: LayoutCard) => memoLeft - attachmentGap - cardWidthOf(card);
+
+    const placements: BlockPlacement[] = [{ card: memo, x: memoLeft, y: 0 }];
+    if (topLeft) {
+        placements.push({ card: topLeft, x: leftOf(topLeft), y: 0 });
+    }
+    if (topRight) {
+        placements.push({ card: topRight, x: rightLeft, y: 0 });
+    }
+    if (bottomLeft) {
+        placements.push({ card: bottomLeft, x: leftOf(bottomLeft), y: bottomTop });
+    }
+    if (bottomRight) {
+        placements.push({ card: bottomRight, x: rightLeft, y: bottomTop });
+
+        let stackTop = bottomTop + cardHeightOf(bottomRight) + attachmentGap;
+        for (const card of stacked) {
+            placements.push({ card, x: rightLeft, y: stackTop });
+            stackTop += cardHeightOf(card) + attachmentGap;
+        }
+    }
+
+    return {
+        width: Math.max(...placements.map((placement) => placement.x + cardWidthOf(placement.card))),
+        height: Math.max(...placements.map((placement) => placement.y + cardHeightOf(placement.card))),
+        place: (left, top) => Object.fromEntries(placements.map((placement) => {
+            return [placement.card.key, { x: left + placement.x, y: top + placement.y }];
+        })),
+    };
+}
+
 function createInitialLayout(cards: LayoutCard[]): Record<string, CardPosition> {
     const positions: Record<string, CardPosition> = {};
     const imports = cards.filter((card) => card.kind === "import");
@@ -483,7 +592,12 @@ function createInitialLayout(cards: LayoutCard[]): Record<string, CardPosition> 
     const blocks: FlowBlock[] = [];
     const placedFrames = new Set<string>();
 
-    for (const card of cards) {
+    for (const [index, card] of cards.entries()) {
+        if (card.kind === "memo") {
+            blocks.push(memoBlockOf(card, attachmentsAfter(cards, index)));
+            continue;
+        }
+
         if (card.frameKey === null && card.kind === "function") {
             blocks.push({
                 width: cardWidthOf(card),
@@ -544,22 +658,23 @@ type Obstacle = {
     frameKey: string | null;
 };
 
+function isFreeAt(card: LayoutCard, position: CardPosition, obstacles: Obstacle[]): boolean {
+    const rect = cardRectOf(card, position);
+    return obstacles.every((obstacle) => {
+        if (obstacle.frameKey !== null && obstacle.frameKey === card.frameKey) {
+            return true;
+        }
+        return !rectsOverlap(rect, obstacle.rect, cardGap);
+    });
+}
+
 function findFreePosition(
     card: LayoutCard,
     anchor: CardRect | null,
     obstacles: Obstacle[],
     fallbackTop: number,
 ): CardPosition {
-    const width = cardWidthOf(card);
-    const isFree = (x: number, y: number) => {
-        const rect = { x, y, width, height: cardHeightOf(card) };
-        return obstacles.every((obstacle) => {
-            if (obstacle.frameKey !== null && obstacle.frameKey === card.frameKey) {
-                return true;
-            }
-            return !rectsOverlap(rect, obstacle.rect, cardGap);
-        });
-    };
+    const isFree = (x: number, y: number) => isFreeAt(card, { x, y }, obstacles);
 
     if (anchor) {
         const right = anchor.x + anchor.width + cardGap;
@@ -582,6 +697,49 @@ function findFreePosition(
         x: anchor?.x ?? canvasMargin,
         y: fallbackTop,
     };
+}
+
+function cornerSlotPosition(memo: CardRect, card: LayoutCard, slot: CornerSlot): CardPosition {
+    const x = slot === "TL" || slot === "BL"
+        ? memo.x - attachmentGap - cardWidthOf(card)
+        : memo.x + memo.width + attachmentGap;
+    const y = slot === "TL" || slot === "TR" ? memo.y : memo.y + memo.height;
+    return { x, y };
+}
+
+// 아래 모서리가 막혀 있으면 Meldrift 첫 배치처럼 막은 카드 아래로 모서리 거리 + 간격만큼 내린다.
+function freeCornerSlotOf(card: LayoutCard, memo: CardRect, obstacles: Obstacle[]): CardPosition | null {
+    for (const slot of newAttachmentSlots) {
+        const position = cornerSlotPosition(memo, card, slot);
+        if (position.x < 0 || position.y < 0) {
+            continue;
+        }
+        if (isFreeAt(card, position, obstacles)) {
+            return position;
+        }
+        if (slot === "TL" || slot === "TR") {
+            continue;
+        }
+
+        const rect = cardRectOf(card, position);
+        const blockingBottom = Math.max(...obstacles
+            .filter((obstacle) => rectsOverlap(rect, obstacle.rect, cardGap))
+            .map((obstacle) => obstacle.rect.y + obstacle.rect.height));
+        const lowered = { x: position.x, y: blockingBottom + stackedAttachmentGap };
+        if (isFreeAt(card, lowered, obstacles)) {
+            return lowered;
+        }
+    }
+    return null;
+}
+
+function memoBefore(cards: LayoutCard[], index: number): LayoutCard | null {
+    for (let previous = index - 1; previous >= 0; previous -= 1) {
+        if (cards[previous].kind === "memo") {
+            return cards[previous];
+        }
+    }
+    return null;
 }
 
 function isBeforeInReadingOrder(position: CardPosition, other: CardPosition): boolean {
@@ -646,6 +804,17 @@ export function placeMissingCards(
 
     for (const card of missing) {
         const index = cards.indexOf(card);
+        const memo = isMarkdownAttachmentKind(card.kind) ? memoBefore(cards, index) : null;
+        const memoRect = memo ? rectOf(memo.key) : null;
+        if (memoRect) {
+            const slotPosition = freeCornerSlotOf(card, memoRect, obstaclesOf());
+            if (slotPosition) {
+                placed[card.key] = slotPosition;
+                added[card.key] = slotPosition;
+                continue;
+            }
+        }
+
         const placedRects = cards
             .map((other) => rectOf(other.key))
             .filter((rect): rect is CardRect => rect !== null);
@@ -706,6 +875,7 @@ type ModelText = {
 export type CarriedPositions = {
     positions: Record<string, CardPosition>;
     renamed: Record<string, string>;
+    cleared: string[];
 };
 
 function bodySignature(text: string, object: CodeObject): string {
@@ -721,7 +891,11 @@ function carryOverObjectPositions(
 ) {
     const nextKeys = new Set(next.model.objects.map((object) => object.key));
     const removed = previous.model.objects.filter((object) => {
-        return object.kind !== "frame" && !nextKeys.has(object.key) && positions[object.key];
+        return object.kind !== "frame" &&
+            !object.markdown &&
+            !nextKeys.has(object.key) &&
+            !carried.renamed[object.key] &&
+            positions[object.key];
     });
 
     if (removed.length === 0) {
@@ -736,7 +910,7 @@ function carryOverObjectPositions(
     const usedKeys = new Set<string>();
 
     for (const object of next.model.objects) {
-        if (object.kind === "frame" || positions[object.key]) {
+        if (object.kind === "frame" || object.markdown || positions[object.key] || carried.positions[object.key]) {
             continue;
         }
 
@@ -745,6 +919,67 @@ function carryOverObjectPositions(
             carried.positions[object.key] = positions[source.key];
             carried.renamed[source.key] = object.key;
             usedKeys.add(source.key);
+        }
+    }
+}
+
+const isSamePosition = (left: CardPosition | undefined, right: CardPosition | undefined) => {
+    return left !== undefined && right !== undefined && left.x === right.x && left.y === right.y;
+};
+
+// 마크다운 첨부 키는 섹션 안 순서라 앞 첨부가 빠지거나 끼어들면 키가 밀린다.
+// 그래서 키가 같아도 내용이 바뀐 카드는 내용이 같은 이전 카드의 좌표를 받는다.
+function carryOverMarkdownPositions(
+    previous: ModelText,
+    next: ModelText,
+    positions: Record<string, CardPosition>,
+    carried: CarriedPositions,
+) {
+    const signatureOf = (source: ModelText, object: CodeObject) => `${object.kind}:${bodySignature(source.text, object)}`;
+    const previousSignatures = new Map<string, string>();
+    for (const object of previous.model.objects) {
+        if (object.markdown) {
+            previousSignatures.set(object.key, signatureOf(previous, object));
+        }
+    }
+
+    const nextObjects = next.model.objects.filter((object) => object.markdown);
+    const nextSignatures = new Map(nextObjects.map((object) => [object.key, signatureOf(next, object)]));
+    const givers = new Map<string, string[]>();
+    for (const [key, signature] of previousSignatures) {
+        if (!positions[key] || carried.renamed[key] || nextSignatures.get(key) === signature) {
+            continue;
+        }
+        givers.set(signature, [...(givers.get(signature) ?? []), key]);
+    }
+
+    const receivers = nextObjects.filter((object) => {
+        return !carried.positions[object.key] && previousSignatures.get(object.key) !== nextSignatures.get(object.key);
+    });
+    const usedKeys = new Set(Object.keys(carried.renamed));
+
+    for (const object of receivers) {
+        const source = givers.get(nextSignatures.get(object.key) ?? "")?.find((key) => !usedKeys.has(key));
+        if (source) {
+            carried.positions[object.key] = positions[source];
+            carried.renamed[source] = object.key;
+            usedKeys.add(source);
+        }
+    }
+
+    const finalPositionOf = (key: string) => carried.positions[key] ?? positions[key];
+    for (const object of receivers) {
+        const position = positions[object.key];
+        if (carried.positions[object.key] || !position) {
+            continue;
+        }
+
+        const isStale = !previousSignatures.has(object.key);
+        const isTaken = isStale && nextObjects.some((other) => {
+            return other.key !== object.key && isSamePosition(finalPositionOf(other.key), position);
+        });
+        if (usedKeys.has(object.key) || isTaken) {
+            carried.cleared.push(object.key);
         }
     }
 }
@@ -798,13 +1033,23 @@ export function carryOverPositions(
     previous: ModelText,
     next: ModelText,
     positions: Record<string, CardPosition>,
+    knownRenames: Record<string, string> = {},
 ): CarriedPositions {
     const carried: CarriedPositions = {
         positions: {},
         renamed: {},
+        cleared: [],
     };
 
+    for (const [from, to] of Object.entries(knownRenames)) {
+        if (positions[from]) {
+            carried.positions[to] = positions[from];
+            carried.renamed[from] = to;
+        }
+    }
+
     carryOverObjectPositions(previous, next, positions, carried);
+    carryOverMarkdownPositions(previous, next, positions, carried);
     carryOverExportPositions(previous, next, positions, carried);
     return carried;
 }

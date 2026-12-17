@@ -6,6 +6,7 @@
     "private": true,
     "publisher": "meldrift",
     "author": "Kyuho Kim",
+    "license": "MIT",
     "repository": {
         "type": "git",
         "url": "git+https://github.com/Kim-kyuho/Meldrift-code.git"

@@ -26,7 +26,7 @@ const leadingBlankLinesPattern = /^(?:[ \t]*\r?\n)+/;
 const imageAltEscapePattern = /[\\[\]]/g;
 const imageSourceEscapePattern = /[ %()<>]/g;
 const lineBreakPattern = /\r?\n/g;
-const tableCellPipePattern = /(\\*)\|/g;
+const tableCellPipePattern = /\\+\|?|\|/g;
 
 function lineBreakLengthAt(text: string, offset: number): number {
     if (text.startsWith("\r\n", offset)) {
@@ -143,11 +143,19 @@ function tableSeparatorOf(align: MarkdownTableAlign): string {
     return "---";
 }
 
-// Meldrift tableSourceToMarkdown과 같은 모양이다. 셀의 |는 \|, 줄바꿈은 <br>로 쓴다.
 // GFM은 백슬래시를 둘씩 묶어 읽으므로 | 바로 앞 백슬래시는 두 배로 써야 셀이 갈리지 않는다.
+// 이어진 백슬래시를 한 번에 잡아야 백슬래시가 긴 셀에서도 느려지지 않는다.
+function escapedPipeRunOf(run: string): string {
+    if (!run.endsWith("|")) {
+        return run;
+    }
+    return `${run.slice(0, -1).repeat(2)}\\|`;
+}
+
+// Meldrift tableSourceToMarkdown과 같은 모양이다. 셀의 |는 \|, 줄바꿈은 <br>로 쓴다.
 function tableLinesOf(columns: string[], aligns: MarkdownTableAlign[], rows: string[][]): string[] {
     const lineOf = (cells: string[]) => {
-        const escaped = cells.map((cell) => cell.replace(tableCellPipePattern, "$1$1\\|").replace(lineBreakPattern, "<br>"));
+        const escaped = cells.map((cell) => cell.replace(tableCellPipePattern, escapedPipeRunOf).replace(lineBreakPattern, "<br>"));
         return `| ${escaped.join(" | ")} |`;
     };
 

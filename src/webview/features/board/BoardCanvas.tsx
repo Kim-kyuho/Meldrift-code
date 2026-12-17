@@ -333,6 +333,8 @@ export default function BoardCanvas({
     };
 
     const hasSelection = focusKeys.size > 0;
+    // 불이 들어온 카드(선택한 카드와 그 관계 카드)는 선이 지나가지 않는다.
+    const litKeys = useMemo(() => new Set([...focusKeys, ...relatedKeys.keys()]), [focusKeys, relatedKeys]);
 
     return (
         <div className="relative h-full w-full overflow-hidden">
@@ -387,7 +389,10 @@ export default function BoardCanvas({
                         <BoardRelationsLayer
                             relations={relations}
                             rects={relationRects}
+                            cardRects={cardRects}
+                            dragging={dragState !== null}
                             highlightKeys={focusKeys}
+                            blockingKeys={litKeys}
                             width={boardSize.width}
                             height={boardSize.height}
                         />

@@ -32,6 +32,7 @@ Meldrift Code brings the canvas idea of Meldrift, a Markdown board app, to sourc
 - [Where your data is stored](#where-your-data-is-stored)
 - [Known limitations](#known-limitations)
 - [Development](#development)
+- [License](#license)
 
 ## Features
 
@@ -83,7 +84,7 @@ npm run build
 npx @vscode/vsce package --no-dependencies
 ```
 
-This creates `meldrift-code-1.0.0.vsix` in the project folder. If `vsce` warns that there is no `LICENSE` file, answer `y` to continue.
+This creates `meldrift-code-1.0.0.vsix` in the project folder.
 
 #### 2. Install the package
 
@@ -387,3 +388,7 @@ docs/                          Design document (Korean)
 Each language adapter has the same parts: `-source.ts` (parsing), `-objects.ts` (cards), `-relations.ts` (relations inside the file), `-imports.ts` (import resolution), `-exports.ts` and `-adapter.ts`. To support another language, add one adapter. The canvas, the editor sync and the layout storage do not depend on the language.
 
 The full design, including the reasoning behind each rule and the measurements behind it, is in [docs/meldrift-code-basic-design.md](docs/meldrift-code-basic-design.md) (in Korean).
+
+## License
+
+Meldrift Code is released under the [MIT License](LICENSE).

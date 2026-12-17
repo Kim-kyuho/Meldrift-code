@@ -163,6 +163,21 @@ describe("editAttachmentText", () => {
         expect(object?.markdown).toEqual(content);
     });
 
+    it("doubles the backslashes before a pipe so the cell is not split", () => {
+        const source = "# A\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n";
+        const content = {
+            type: "table" as const,
+            columns: ["a", "b"],
+            aligns: [null, null],
+            rows: [["a\\|b", "c\\\\|d"], ["C:\\Users\\", "x\\*y"]],
+        };
+        const text = applyEdit(source, editAttachmentText(source, "section:A/table#1", content));
+
+        expect(text).toBe("# A\n\n| a | b |\n| --- | --- |\n| a\\\\\\|b | c\\\\\\\\\\|d |\n| C:\\Users\\ | x\\*y |\n");
+        const object = extractMarkdownObjects(text).find((candidate) => candidate.key === "section:A/table#1");
+        expect(object?.markdown).toEqual(content);
+    });
+
     it("replaces only the lines inside the Mermaid fence", () => {
         const source = "# A\r\n\r\n~~~~mermaid\r\ngraph TD\r\n~~~~\r\n";
         const edit = editAttachmentText(source, "section:A/mermaid#1", { type: "mermaid", code: "graph LR\n  A --> B\n" });

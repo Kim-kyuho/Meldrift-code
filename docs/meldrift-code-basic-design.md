@@ -828,7 +828,7 @@ Meldrift `parseMarkdownToSections`(`board-data/board-markdown-import.ts`) 규칙
   - 편집하는 동안 밖의 변경(옆 편집기 입력)으로 그 카드를 다시 그리지 않는다. 같은 섹션을 양쪽에서 동시에 고치면 섹션 단위로 나중에 쓴 쪽이 남는다. 편집을 끝내면 파일 내용으로 다시 그린다.
 - **표**: 메모와 같이 더블클릭이나 `Enter`로 편집 상태가 되고, 표 엔진을 `editable: true`로 바꾼다(Meldrift `TableGrid`).
   - 마크다운 표 → 엔진 `TableSource`: 열 id `column-1`…, 행 id `row-1`…, 열 너비·행 높이는 Meldrift `fitTableToContent`로 내용에 맞춘다. 정렬(`:---` 등)은 열 id별로 기억해, 열을 옮겨도 따라가고 새 열은 정렬 없음이다.
-  - 엔진이 알린 표를 300ms 모아 `editAttachment { key, content }`로 보낸다. 확장은 첨부 범위를 새 표 글로 바꾼다. 셀의 `|`는 `\|`, 줄바꿈은 `<br>`(Meldrift `tableSourceToMarkdown`과 같다), 구분 줄은 정렬대로 `---`·`:---`·`---:`·`:---:`, 줄 끝은 파일을 따른다.
+  - 엔진이 알린 표를 300ms 모아 `editAttachment { key, content }`로 보낸다. 확장은 첨부 범위를 새 표 글로 바꾼다. 셀의 `|`는 `\|`로 쓰고 바로 앞 백슬래시는 두 배로 쓴다. GFM은 백슬래시를 둘씩 묶어 읽으므로 셀 `a\|b`를 `a\\|b`로 쓰면 셀이 둘로 갈린다(micromark·marked로 확인함). 읽을 때는 셀 안 `|` 앞 백슬래시 `2n+1`개를 `n`개로 되돌린다. 줄바꿈은 `<br>`(Meldrift `tableSourceToMarkdown`과 같다), 구분 줄은 정렬대로 `---`·`:---`·`---:`·`:---:`, 줄 끝은 파일을 따른다.
   - 엔진에서 바꾼 열 너비·행 높이는 마크다운에 저장할 곳이 없어 편집을 끝내면 내용 기준으로 다시 계산된다.
   - `Esc`: 셀 선택이 있으면 셀 선택만 풀고(엔진), 없으면 편집을 끝낸다(Meldrift와 같다). 편집 중에는 카드 삭제 단축키를 쓰지 않는다.
 - **Mermaid**: 더블클릭이나 `Enter`로 편집 상태가 된다. Meldrift `useMermaidDiagram`·`MermaidEditorPanel`을 옮긴다.

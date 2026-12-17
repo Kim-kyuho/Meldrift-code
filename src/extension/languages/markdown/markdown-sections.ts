@@ -101,10 +101,17 @@ function isFenceClose(line: string, markerChar: string, markerLength: number): b
 }
 
 // 셀 안의 |는 앞 백슬래시가 늘 2n+1개다. 쓸 때 두 배로 쓴 n개로 되돌린다.
+function unescapedPipeRunOf(run: string): string {
+    if (!run.endsWith("|")) {
+        return run;
+    }
+    return `${"\\".repeat(Math.floor((run.length - 1) / 2))}|`;
+}
+
 function unescapeTableCell(value: string): string {
     return value
         .trim()
-        .replace(/(\\+)\|/g, (_, backslashes: string) => `${"\\".repeat(Math.floor(backslashes.length / 2))}|`)
+        .replace(/\\+\|?/g, unescapedPipeRunOf)
         .replace(/<br\s*\/?>/gi, "\n");
 }
 
